@@ -258,14 +258,7 @@ bool X11Connection::connect(const char* displayName, std::string& error) {
     );
   }
   if (m_ext.xinput2) {
-    struct {
-      xcb_input_event_mask_t head;
-      std::uint32_t mask;
-    } deviceChanged{
-        .head = {.deviceid = XCB_INPUT_DEVICE_ALL_MASTER, .mask_len = 1},
-        .mask = XCB_INPUT_XI_EVENT_MASK_DEVICE_CHANGED,
-    };
-    xcb_input_xi_select_events(m_xcb, root(), 1, &deviceChanged.head);
+    selectRootXInputEvents();
     queryScrollValuators();
   }
   if (xcb_cursor_context_new(m_xcb, m_screen, &m_cursorContext) < 0) {
@@ -893,6 +886,43 @@ void X11Connection::removeRootPropertyListener(std::uint64_t token) {
   std::erase_if(m_rootPropertyListeners, [token](const auto& entry) { return entry.first == token; });
 }
 
+void X11Connection::selectRootXInputEvents() {
+  if (!m_ext.xinput2 || m_xcb == nullptr) {
+    return;
+  }
+  std::uint32_t mask = XCB_INPUT_XI_EVENT_MASK_DEVICE_CHANGED;
+  if (!m_globalButtonListeners.empty()) {
+    mask |= XCB_INPUT_XI_EVENT_MASK_RAW_BUTTON_PRESS;
+  }
+  struct {
+    xcb_input_event_mask_t head;
+    std::uint32_t mask;
+  } selection{
+      .head = {.deviceid = XCB_INPUT_DEVICE_ALL_MASTER, .mask_len = 1},
+      .mask = mask,
+  };
+  xcb_input_xi_select_events(m_xcb, root(), 1, &selection.head);
+  flush();
+}
+
+std::uint64_t X11Connection::addGlobalButtonListener(GlobalButtonCallback callback) {
+  const std::uint64_t token = m_nextListenerToken++;
+  const bool first = m_globalButtonListeners.empty();
+  m_globalButtonListeners.emplace_back(token, std::move(callback));
+  if (first) {
+    selectRootXInputEvents();
+  }
+  return token;
+}
+
+void X11Connection::removeGlobalButtonListener(std::uint64_t token) {
+  const std::size_t removed =
+      std::erase_if(m_globalButtonListeners, [token](const auto& entry) { return entry.first == token; });
+  if (removed > 0 && m_globalButtonListeners.empty()) {
+    selectRootXInputEvents();
+  }
+}
+
 void X11Connection::setCursor(xcb_window_t window, std::uint32_t shape) {
   if (m_cursorContext == nullptr || window == XCB_WINDOW_NONE) {
     return;
@@ -1217,6 +1247,25 @@ void X11Connection::handleXInputEvent(xcb_ge_generic_event_t* event) {
   case XCB_INPUT_DEVICE_CHANGED:
     queryScrollValuators();
     return;
+  case XCB_INPUT_RAW_BUTTON_PRESS: {
+    const auto* ev = reinterpret_cast<const xcb_input_raw_button_press_event_t*>(event);
+    // Raw events carry physical button numbers; 4-7 are wheel steps on every common mapping.
+    if (m_globalButtonListeners.empty() || (ev->detail >= 4 && ev->detail <= 7)) {
+      return;
+    }
+    // Raw events have no position; one round trip, only while someone listens and only on clicks.
+    XcbReply<xcb_query_pointer_reply_t> pointer(
+        xcb_query_pointer_reply(m_xcb, xcb_query_pointer(m_xcb, root()), nullptr)
+    );
+    if (!pointer) {
+      return;
+    }
+    const auto listeners = m_globalButtonListeners; // callbacks may remove themselves
+    for (const auto& [token, callback] : listeners) {
+      callback(pointer->root_x, pointer->root_y);
+    }
+    return;
+  }
   case XCB_INPUT_ENTER:
   case XCB_INPUT_LEAVE: {
     const auto* ev = reinterpret_cast<const xcb_input_enter_event_t*>(event);

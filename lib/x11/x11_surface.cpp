@@ -504,10 +504,16 @@ void X11Surface::setKeyboardInteractivity(X11Keyboard mode) {
   if (m_window == XCB_WINDOW_NONE) {
     return;
   }
-  if (mode == X11Keyboard::Exclusive && m_mapped) {
-    grabKeyboard();
-  } else if (mode == X11Keyboard::None) {
-    releaseKeyboard();
+  if (mode == X11Keyboard::Exclusive) {
+    if (m_mapped) {
+      grabKeyboard();
+    }
+    return;
+  }
+  releaseKeyboard();
+  watchOutsideClicks(mode == X11Keyboard::OnDemand && m_focused);
+  if (mode == X11Keyboard::None && m_focused) {
+    returnFocus();
   }
 }
 
@@ -537,6 +543,9 @@ void X11Surface::setVisible(bool visible) {
     restack();
   } else {
     releaseKeyboard();
+    if (m_focused) {
+      returnFocus();
+    }
     xcb_unmap_window(m_connection.xcb(), m_window);
   }
   m_connection.flush();
@@ -588,6 +597,48 @@ void X11Surface::releaseKeyboard() {
   }
 }
 
+void X11Surface::takeFocus(std::uint32_t time) {
+  if (m_window == XCB_WINDOW_NONE || m_focused) {
+    return;
+  }
+  // Revert to PointerRoot: when the window unmaps, keys go to whatever is under the pointer until the WM focuses a
+  // client again (dwm/VXWM do that on the next EnterNotify or click).
+  xcb_set_input_focus(m_connection.xcb(), XCB_INPUT_FOCUS_POINTER_ROOT, m_window, time);
+  m_connection.flush();
+}
+
+void X11Surface::returnFocus() {
+  const auto active =
+      m_connection.getCardinalProperty(m_connection.root(), m_connection.atom("_NET_ACTIVE_WINDOW"), XCB_ATOM_WINDOW);
+  const xcb_window_t target = !active.empty() && active.front() != XCB_WINDOW_NONE
+      ? static_cast<xcb_window_t>(active.front())
+      : static_cast<xcb_window_t>(XCB_INPUT_FOCUS_POINTER_ROOT);
+  xcb_set_input_focus(m_connection.xcb(), XCB_INPUT_FOCUS_POINTER_ROOT, target, XCB_CURRENT_TIME);
+  m_connection.flush();
+}
+
+void X11Surface::watchOutsideClicks(bool watch) {
+  if (!watch) {
+    if (m_outsideClickListener != 0) {
+      m_connection.removeGlobalButtonListener(m_outsideClickListener);
+      m_outsideClickListener = 0;
+    }
+    return;
+  }
+  if (m_outsideClickListener != 0) {
+    return;
+  }
+  m_outsideClickListener = m_connection.addGlobalButtonListener([this](std::int32_t x, std::int32_t y) {
+    const bool inside = x >= m_geometry.x
+        && y >= m_geometry.y
+        && x < m_geometry.x + static_cast<std::int32_t>(m_geometry.width)
+        && y < m_geometry.y + static_cast<std::int32_t>(m_geometry.height);
+    if (!inside && m_focused && m_config.keyboard == X11Keyboard::OnDemand) {
+      returnFocus();
+    }
+  });
+}
+
 void X11Surface::close() {
   const bool wasRunning = m_running;
   destroyWindow();
@@ -599,7 +650,12 @@ void X11Surface::close() {
 void X11Surface::destroyWindow() {
   m_frameTimer.stop();
   m_pendingContentTimer.stop();
+  watchOutsideClicks(false);
   releaseKeyboard();
+  if (m_focused && m_connection.xcb() != nullptr) {
+    returnFocus(); // otherwise focus reverts to PointerRoot and the WM's client loses it until the next click
+  }
+  m_focused = false;
   m_renderTarget.destroy(); // EGL surface before its window
   if (m_window != XCB_WINDOW_NONE) {
     m_connection.unregisterWindow(m_window);
@@ -888,11 +944,8 @@ void X11Surface::onX11MapState(bool mapped) {
 }
 
 void X11Surface::onX11Pointer(const PointerEvent& event) {
-  if (event.type == PointerEvent::Type::Button
-      && event.pressed
-      && m_config.keyboard == X11Keyboard::OnDemand
-      && !m_keyboardGrabbed) {
-    grabKeyboard();
+  if (event.type == PointerEvent::Type::Button && event.pressed && m_config.keyboard == X11Keyboard::OnDemand) {
+    takeFocus(event.time);
   }
   if (!m_pointerCallback) {
     return;
@@ -911,6 +964,8 @@ void X11Surface::onX11Key(const KeyboardEvent& event) {
 }
 
 void X11Surface::onX11Focus(bool focused) {
+  m_focused = focused;
+  watchOutsideClicks(focused && m_config.keyboard == X11Keyboard::OnDemand);
   if (m_focusCallback && !m_keyboardGrabbed) {
     m_focusCallback(focused);
   }

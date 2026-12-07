@@ -73,6 +73,7 @@ public:
 
   using ChangeCallback = std::function<void()>;
   using PropertyCallback = std::function<void(xcb_window_t window, xcb_atom_t atom)>;
+  using GlobalButtonCallback = std::function<void(std::int32_t rootX, std::int32_t rootY)>;
 
   X11Connection();
   ~X11Connection() override;
@@ -135,6 +136,13 @@ public:
   std::uint64_t addRootPropertyListener(PropertyCallback callback);
   void removeRootPropertyListener(std::uint64_t token);
 
+  // Any button press anywhere on the screen (XInput2 raw events, so it also sees clicks on other clients), with the
+  // pointer position in root coordinates. Wheel buttons are ignored. Selected on the root window only while at least
+  // one listener exists. Without XInput2 no events arrive: check globalButtonEventsAvailable().
+  std::uint64_t addGlobalButtonListener(GlobalButtonCallback callback);
+  void removeGlobalButtonListener(std::uint64_t token);
+  [[nodiscard]] bool globalButtonEventsAvailable() const noexcept { return m_ext.xinput2; }
+
   // Keyboard.
   [[nodiscard]] std::uint32_t keyModifiers() const noexcept;
   [[nodiscard]] std::string currentKeyboardLayoutName() const;
@@ -178,6 +186,7 @@ private:
   void refreshMonitors();
   void scheduleMonitorRefresh();
   void queryScrollValuators();
+  void selectRootXInputEvents();
 
   void handleEvent(xcb_generic_event_t* event);
   void handleXInputEvent(xcb_ge_generic_event_t* event);
@@ -208,6 +217,7 @@ private:
 
   std::unordered_map<xcb_window_t, X11WindowEventSink*> m_sinks;
   std::vector<std::pair<std::uint64_t, PropertyCallback>> m_rootPropertyListeners;
+  std::vector<std::pair<std::uint64_t, GlobalButtonCallback>> m_globalButtonListeners;
   std::uint64_t m_nextListenerToken = 1;
 
   // Keyboard

@@ -43,7 +43,11 @@ namespace X11Anchor {
 
 enum class X11Keyboard : std::uint8_t {
   None,
-  // Takes the keyboard after a click inside the window, until it is released or the window unmaps.
+  // A click inside the window gives it input focus (XSetInputFocus). The window manager takes focus back when the
+  // user clicks or (focus-follows-mouse) enters a client, like layer-shell on-demand focus. dwm/VXWM only watch
+  // FocusIn on their own clients, so they don't fight an override-redirect window for it, but they also don't take it
+  // back when the user returns to the client that was already selected; so a click outside the window (seen through
+  // XInput2 raw events) hands focus back to _NET_ACTIVE_WINDOW.
   OnDemand,
   // Grabs the keyboard while mapped (launcher, lock screen). dwm-like WMs re-focus their own client on
   // FocusIn, so a grab is the only reliable way for an unmanaged window to receive keys.
@@ -168,6 +172,9 @@ private:
   void updateLogicalSize(std::uint32_t pixelWidth, std::uint32_t pixelHeight);
   void grabKeyboard();
   void releaseKeyboard();
+  void takeFocus(std::uint32_t time);
+  void returnFocus();
+  void watchOutsideClicks(bool watch);
   void close();
   void destroyWindow();
 
@@ -192,6 +199,8 @@ private:
   bool m_mapped = false;
   bool m_visible = true;
   bool m_keyboardGrabbed = false;
+  bool m_focused = false;
+  std::uint64_t m_outsideClickListener = 0;
   bool m_clickThrough = false;
   std::vector<InputRect> m_inputRegion;
   Timer m_grabRetryTimer;
