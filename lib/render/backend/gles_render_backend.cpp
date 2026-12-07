@@ -171,7 +171,31 @@ void main() {
     return eglGetCurrentSurface(EGL_DRAW) == surface || eglGetCurrentSurface(EGL_READ) == surface;
   }
 
-  class GlesSurfaceTarget final : public RenderSurfaceTarget {
+  // An EGL window surface the backend can make current and present.
+  class GlesWindowTarget : public RenderSurfaceTarget {
+  public:
+    virtual EGLSurface eglSurface() const noexcept = 0;
+    // Called with the surface current, before drawing (see GlesSurfaceTarget::reapplyResize).
+    virtual void reapplyResize() {}
+  };
+
+  void releaseCurrentEglSurface(EGLDisplay display, EGLSurface surface) {
+    if (!isCurrentEglSurface(display, surface)) {
+      return;
+    }
+    const EGLContext currentContext = eglGetCurrentContext();
+    if (currentContext != EGL_NO_CONTEXT
+        && eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, currentContext) != EGL_TRUE) {
+      const EGLint error = eglGetError();
+      kLog.warn("eglMakeCurrent(EGL_NO_SURFACE) before surface destroy failed ({})", eglErrorDetail(error));
+      if (eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT) != EGL_TRUE) {
+        const EGLint releaseError = eglGetError();
+        kLog.warn("eglMakeCurrent(EGL_NO_CONTEXT) before surface destroy failed ({})", eglErrorDetail(releaseError));
+      }
+    }
+  }
+
+  class GlesSurfaceTarget final : public GlesWindowTarget {
   public:
     GlesSurfaceTarget(EGLDisplay display, EGLConfig config, wl_surface* surface)
         : m_display(display), m_config(config), m_wlSurface(surface) {}
@@ -243,12 +267,12 @@ void main() {
     }
 
     bool isReady() const noexcept override { return m_surface != EGL_NO_SURFACE; }
-    EGLSurface eglSurface() const noexcept { return m_surface; }
+    EGLSurface eglSurface() const noexcept override { return m_surface; }
 
     // Call with this surface current, before drawing. NVIDIA's egl-wayland 1.x applies a resize at once only to
     // the current surface; any other surface keeps its old buffer for the next frame. Repeating the resize here
     // applies it in time, and changes nothing where the first call already took effect.
-    void reapplyResize() {
+    void reapplyResize() override {
       if (!m_resizePending || m_window == nullptr) {
         return;
       }
@@ -268,8 +292,57 @@ void main() {
     bool m_createFailureLogged = false;
   };
 
-  GlesSurfaceTarget& glesSurfaceTarget(RenderTarget& target) {
-    auto* surface = dynamic_cast<GlesSurfaceTarget*>(target.surfaceTarget());
+  // An X11 window. The window's own size drives the EGL surface: resize() only creates it once.
+  class GlesX11SurfaceTarget final : public GlesWindowTarget {
+  public:
+    GlesX11SurfaceTarget(EGLDisplay display, EGLConfig config, std::uint32_t window)
+        : m_display(display), m_config(config), m_window(window) {}
+    ~GlesX11SurfaceTarget() override { destroy(); }
+
+    GlesX11SurfaceTarget(const GlesX11SurfaceTarget&) = delete;
+    GlesX11SurfaceTarget& operator=(const GlesX11SurfaceTarget&) = delete;
+
+    void resize(std::uint32_t bufferWidth, std::uint32_t bufferHeight) override {
+      if (bufferWidth == 0
+          || bufferHeight == 0
+          || m_window == 0
+          || m_display == EGL_NO_DISPLAY
+          || m_config == nullptr
+          || m_surface != EGL_NO_SURFACE) {
+        return;
+      }
+      // EGL_KHR_platform_x11: native_window points to an Xlib Window (unsigned long).
+      m_surface = eglCreatePlatformWindowSurface(m_display, m_config, &m_window, nullptr);
+      if (m_surface == EGL_NO_SURFACE && !m_createFailureLogged) {
+        kLog.warn(
+            "eglCreatePlatformWindowSurface failed ({}); will retry before rendering", eglErrorDetail(eglGetError())
+        );
+        m_createFailureLogged = true;
+      }
+    }
+
+    void destroy() override {
+      if (m_surface != EGL_NO_SURFACE) {
+        releaseCurrentEglSurface(m_display, m_surface);
+        eglDestroySurface(m_display, m_surface);
+        m_surface = EGL_NO_SURFACE;
+      }
+      m_window = 0;
+    }
+
+    bool isReady() const noexcept override { return m_surface != EGL_NO_SURFACE; }
+    EGLSurface eglSurface() const noexcept override { return m_surface; }
+
+  private:
+    EGLDisplay m_display = EGL_NO_DISPLAY;
+    EGLConfig m_config = nullptr;
+    unsigned long m_window = 0;
+    EGLSurface m_surface = EGL_NO_SURFACE;
+    bool m_createFailureLogged = false;
+  };
+
+  GlesWindowTarget& glesSurfaceTarget(RenderTarget& target) {
+    auto* surface = dynamic_cast<GlesWindowTarget*>(target.surfaceTarget());
     if (surface == nullptr || !surface->isReady()) {
       throw std::runtime_error("GLES backend received an incompatible or unready surface target");
     }
@@ -451,8 +524,11 @@ void GlesRenderBackend::abandonAfterGraphicsReset() noexcept {
   m_maxTextureSize = 0;
 }
 
-std::unique_ptr<RenderSurfaceTarget> GlesRenderBackend::createSurfaceTarget(wl_surface* surface) {
-  return std::make_unique<GlesSurfaceTarget>(m_display, m_config, surface);
+std::unique_ptr<RenderSurfaceTarget> GlesRenderBackend::createSurfaceTarget(const NativeWindowHandle& window) {
+  if (window.platform == NativePlatform::X11) {
+    return std::make_unique<GlesX11SurfaceTarget>(m_display, m_config, window.x11Window);
+  }
+  return std::make_unique<GlesSurfaceTarget>(m_display, m_config, window.wlSurface);
 }
 
 std::unique_ptr<RenderFramebuffer> GlesRenderBackend::createFramebuffer(std::uint32_t width, std::uint32_t height) {

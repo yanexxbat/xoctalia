@@ -175,9 +175,24 @@ void GlSharedContext::initialize(wl_display* display, bool createSharedContext) 
   if (display == nullptr) {
     throw std::runtime_error("GlSharedContext requires a valid Wayland display");
   }
+  initialize(NativeDisplayHandle::wayland(display), createSharedContext);
+}
 
+void GlSharedContext::initialize(const NativeDisplayHandle& native, bool createSharedContext) {
+  m_platform = native.platform;
   dlerror();
-  m_display = eglGetDisplay(reinterpret_cast<EGLNativeDisplayType>(display));
+  if (native.platform == NativePlatform::Wayland) {
+    if (native.wlDisplay == nullptr) {
+      throw std::runtime_error("GlSharedContext requires a valid Wayland display");
+    }
+    m_display = eglGetDisplay(reinterpret_cast<EGLNativeDisplayType>(native.wlDisplay));
+  } else {
+    if (native.x11Display == nullptr) {
+      throw std::runtime_error("GlSharedContext requires a valid X11 display");
+    }
+    const EGLAttrib attributes[] = {EGL_PLATFORM_X11_SCREEN_KHR, native.x11Screen, EGL_NONE};
+    m_display = eglGetPlatformDisplay(EGL_PLATFORM_X11_KHR, native.x11Display, attributes);
+  }
   if (m_display == EGL_NO_DISPLAY) {
     const char* loaderError = dlerror();
     const std::string loaderDetail = loaderError != nullptr ? loaderError : "";
@@ -194,11 +209,7 @@ void GlSharedContext::initialize(wl_display* display, bool createSharedContext) 
     throw std::runtime_error("eglBindAPI failed");
   }
 
-  EGLint configCount = 0;
-  if (eglChooseConfig(m_display, kConfigAttributes, &m_config, 1, &configCount) != EGL_TRUE || configCount != 1) {
-    throw std::runtime_error("eglChooseConfig failed");
-  }
-
+  chooseConfig(native);
   buildContextAttributes();
 
   m_sharedContextEnabled = createSharedContext;
@@ -207,6 +218,49 @@ void GlSharedContext::initialize(wl_display* display, bool createSharedContext) 
     kLog.info("initialized EGL {}.{} with shared root context", major, minor);
   } else {
     kLog.info("initialized EGL {}.{} without shared context (isolated GPU contexts)", major, minor);
+  }
+}
+
+void GlSharedContext::chooseConfig(const NativeDisplayHandle& native) {
+  EGLint configCount = 0;
+  if (native.platform == NativePlatform::Wayland || !native.acceptX11Visual) {
+    if (eglChooseConfig(m_display, kConfigAttributes, &m_config, 1, &configCount) != EGL_TRUE || configCount != 1) {
+      throw std::runtime_error("eglChooseConfig failed");
+    }
+  } else {
+    // X11: the first config is usually a 24-bit visual; translucent windows need the ARGB one.
+    if (eglChooseConfig(m_display, kConfigAttributes, nullptr, 0, &configCount) != EGL_TRUE || configCount <= 0) {
+      throw std::runtime_error("eglChooseConfig failed");
+    }
+    std::vector<EGLConfig> configs(static_cast<std::size_t>(configCount));
+    if (eglChooseConfig(m_display, kConfigAttributes, configs.data(), configCount, &configCount) != EGL_TRUE
+        || configCount <= 0) {
+      throw std::runtime_error("eglChooseConfig failed");
+    }
+    m_config = configs.front();
+    bool accepted = false;
+    for (EGLint i = 0; i < configCount; ++i) {
+      EGLint visualId = 0;
+      if (eglGetConfigAttrib(m_display, configs[static_cast<std::size_t>(i)], EGL_NATIVE_VISUAL_ID, &visualId)
+              == EGL_TRUE
+          && visualId != 0
+          && native.acceptX11Visual(static_cast<std::uint32_t>(visualId))) {
+        m_config = configs[static_cast<std::size_t>(i)];
+        accepted = true;
+        break;
+      }
+    }
+    if (!accepted) {
+      kLog.warn("no EGL config with an ARGB visual among {}; windows will be opaque", configCount);
+    }
+  }
+
+  m_nativeVisualId = 0;
+  if (native.platform == NativePlatform::X11) {
+    EGLint visualId = 0;
+    if (eglGetConfigAttrib(m_display, m_config, EGL_NATIVE_VISUAL_ID, &visualId) == EGL_TRUE) {
+      m_nativeVisualId = static_cast<std::uint32_t>(visualId);
+    }
   }
 }
 

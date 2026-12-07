@@ -32,7 +32,8 @@ public:
   void invalidateGpuResources() override;
   void abandonAfterGraphicsReset() noexcept override;
 
-  [[nodiscard]] std::unique_ptr<RenderSurfaceTarget> createSurfaceTarget(wl_surface* surface) override;
+  using RenderBackend::createSurfaceTarget;
+  [[nodiscard]] std::unique_ptr<RenderSurfaceTarget> createSurfaceTarget(const NativeWindowHandle& window) override;
   [[nodiscard]] std::unique_ptr<RenderFramebuffer>
   createFramebuffer(std::uint32_t width, std::uint32_t height) override;
   void bindFramebuffer(const RenderFramebuffer& framebuffer) override;

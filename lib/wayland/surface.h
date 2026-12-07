@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/input/input_rect.h"
 #include "core/timer_manager.h"
 #include "render/core/render_styles.h"
 #include "render/render_target.h"
@@ -23,15 +24,6 @@ class AnimationManager;
 class Node;
 class RenderContext;
 class WaylandConnection;
-
-struct InputRect {
-  int x = 0;
-  int y = 0;
-  int width = 0;
-  int height = 0;
-
-  bool operator==(const InputRect&) const = default;
-};
 
 struct SurfaceIdleProfileEntry {
   std::string label;

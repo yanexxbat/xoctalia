@@ -1,6 +1,7 @@
 #pragma once
 
 #include "render/core/renderer.h"
+#include "render/native_handles.h"
 
 #include <cstdint>
 #include <functional>
@@ -89,6 +90,8 @@ public:
 
   void create(wl_surface* surface, RenderContext& context);
   void create(wl_surface* surface, RenderBackend& backend);
+  void create(const NativeWindowHandle& window, RenderContext& context);
+  void create(const NativeWindowHandle& window, RenderBackend& backend);
   void resize(std::uint32_t bufferWidth, std::uint32_t bufferHeight);
   void destroy();
 

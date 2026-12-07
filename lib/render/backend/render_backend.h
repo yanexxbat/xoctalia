@@ -5,6 +5,7 @@
 #include "render/core/mat3.h"
 #include "render/core/render_styles.h"
 #include "render/core/texture_handle.h"
+#include "render/native_handles.h"
 
 #include <cstdint>
 #include <memory>
@@ -127,7 +128,10 @@ public:
   // Tear down a lost context without attempting to preserve its invalid GL objects.
   virtual void abandonAfterGraphicsReset() noexcept = 0;
 
-  [[nodiscard]] virtual std::unique_ptr<RenderSurfaceTarget> createSurfaceTarget(wl_surface* surface) = 0;
+  [[nodiscard]] virtual std::unique_ptr<RenderSurfaceTarget> createSurfaceTarget(const NativeWindowHandle& window) = 0;
+  [[nodiscard]] std::unique_ptr<RenderSurfaceTarget> createSurfaceTarget(wl_surface* surface) {
+    return createSurfaceTarget(NativeWindowHandle::wayland(surface));
+  }
   [[nodiscard]] virtual std::unique_ptr<RenderFramebuffer>
   createFramebuffer(std::uint32_t width, std::uint32_t height) = 0;
   virtual void bindFramebuffer(const RenderFramebuffer& framebuffer) = 0;

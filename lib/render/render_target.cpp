@@ -114,13 +114,21 @@ RenderTarget::RenderTarget() { m_renderer.attachTarget(*this); }
 RenderTarget::~RenderTarget() { destroy(); }
 
 void RenderTarget::create(wl_surface* surface, RenderContext& context) {
-  m_renderer.setContext(&context);
-  create(surface, context.backend());
+  create(NativeWindowHandle::wayland(surface), context);
 }
 
 void RenderTarget::create(wl_surface* surface, RenderBackend& backend) {
+  create(NativeWindowHandle::wayland(surface), backend);
+}
+
+void RenderTarget::create(const NativeWindowHandle& window, RenderContext& context) {
+  m_renderer.setContext(&context);
+  create(window, context.backend());
+}
+
+void RenderTarget::create(const NativeWindowHandle& window, RenderBackend& backend) {
   destroy();
-  m_surfaceTarget = backend.createSurfaceTarget(surface);
+  m_surfaceTarget = backend.createSurfaceTarget(window);
   if (m_surfaceTarget == nullptr) {
     throw std::runtime_error("render backend failed to create a surface target");
   }

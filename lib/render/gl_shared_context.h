@@ -1,6 +1,9 @@
 #pragma once
 
+#include "render/native_handles.h"
+
 #include <EGL/egl.h>
+#include <cstdint>
 #include <functional>
 #include <string_view>
 #include <utility>
@@ -27,6 +30,8 @@ public:
   GlSharedContext& operator=(const GlSharedContext&) = delete;
 
   void initialize(wl_display* display, bool createSharedContext = true);
+  // Platform-neutral entry point; the wl_display overload forwards here unchanged.
+  void initialize(const NativeDisplayHandle& display, bool createSharedContext = true);
   void cleanup();
   void recreateRootContext();
 
@@ -34,6 +39,9 @@ public:
   EGLConfig config() const noexcept { return m_config; }
   EGLContext rootContext() const noexcept { return m_rootContext; }
   bool hasSharedContext() const noexcept { return m_rootContext != EGL_NO_CONTEXT; }
+  NativePlatform platform() const noexcept { return m_platform; }
+  // X11: the visual of the chosen EGLConfig; windows rendered with it must be created with this visual.
+  std::uint32_t nativeVisualId() const noexcept { return m_nativeVisualId; }
   bool resetNotificationEnabled() const noexcept { return m_resetNotificationEnabled; }
   bool videoMemoryPurgeNotificationEnabled() const noexcept { return m_videoMemoryPurgeNotificationEnabled; }
 
@@ -52,11 +60,14 @@ public:
 
 private:
   void buildContextAttributes();
+  void chooseConfig(const NativeDisplayHandle& display);
   EGLContext createContextWithCurrentAttributes(EGLContext shareContext) const;
   void usePlainContextAttributes() noexcept;
 
   EGLDisplay m_display = EGL_NO_DISPLAY;
   EGLConfig m_config = nullptr;
+  NativePlatform m_platform = NativePlatform::Wayland;
+  std::uint32_t m_nativeVisualId = 0;
   EGLContext m_rootContext = EGL_NO_CONTEXT;
   std::vector<EGLint> m_contextAttributes;
   bool m_contextAttributesRobust = false;
