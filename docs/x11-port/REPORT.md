@@ -1,7 +1,9 @@
 # Noctalia X11 port: Phase 1 report
 
-Status: Phase 1 (analysis) and Phase 2 (X11 foundation) done on the `x11-port` branch; Phase 2 results,
-test matrix and measurements are in [PHASE2.md](PHASE2.md). Phase 3 (basic shell on X11) is next.
+Status: Phase 1 (analysis) and Phase 2 (X11 foundation, [PHASE2.md](PHASE2.md)) are done on the `x11-port` branch.
+Phase 3 (basic shell on X11) is in progress: the shell runs on X11 with bar, wallpaper, workspaces, launcher, panels,
+OSD and toasts; see [PHASE3.md](PHASE3.md). Phase 3 replaced the `OutputHandle` plan of section 4.3 with a
+foreign-display seam (PHASE3.md, D9).
 Analysed revision: noctalia-shell `main` @ `6025fe6` (2026-12-06), `VERSION` = 5.6.0.
 VXWM revision: `e3c929a` (identical on github.com/wh1tepearll/vxwm and codeberg.org/wh1tepearl/vxwm).
 
