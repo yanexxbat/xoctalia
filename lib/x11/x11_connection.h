@@ -176,6 +176,10 @@ public:
   bool setMonitorGamma(std::uint32_t monitorId, const std::vector<std::uint16_t>& planarRamp);
   void restoreMonitorGamma(std::uint32_t monitorId);
 
+  // Display power through DPMS: off forces standby-off on every monitor (any input wakes them); on forces them back
+  // on. DPMS is enabled for the off request if it was disabled, and disabled again on the next on request.
+  bool setDisplayPower(bool on);
+
   // Lock key LEDs from the XKB state (caps, num, scroll).
   struct LockKeys {
     bool capsLock = false;
@@ -303,6 +307,7 @@ private:
   // RandR gamma
   [[nodiscard]] std::vector<std::uint32_t> crtcsOfMonitor(std::uint32_t monitorId);
   std::unordered_map<std::uint32_t, std::vector<std::uint16_t>> m_savedGamma; // crtc -> planar ramps
+  bool m_dpmsEnabledByUs = false;
   std::uint64_t m_nextIdleWatchId = 1;
 
   // Pointer (XInput2 smooth scrolling)

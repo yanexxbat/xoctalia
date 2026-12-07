@@ -2,6 +2,7 @@
 
 #include "core/input/input_events.h"
 #include "core/log.h"
+#include "shell/wayland/output_power_globals.h"
 #include "shell/wayland/shell_globals.h"
 #include "shell/x11/x11_idle_notifier.h"
 #include "shell/x11/x11_layer_surface.h"
@@ -29,6 +30,7 @@ X11ShellBackend::~X11ShellBackend() {
   if (m_idleNotifier != nullptr) {
     m_wayland.extension<ShellGlobals>().setForeignIdleNotifier(nullptr);
     m_wayland.extension<ShellGlobals>().setForeignGammaControl(nullptr);
+    m_wayland.extension<OutputPowerGlobals>().setForeignSetMode({});
     m_idleNotifier.reset();
   }
   if (m_outsideClickListener != 0) {
@@ -51,6 +53,7 @@ bool X11ShellBackend::connect(std::string& error) {
   m_idleNotifier = std::make_unique<X11IdleNotifier>(m_x11);
   m_wayland.extension<ShellGlobals>().setForeignIdleNotifier(m_idleNotifier.get());
   m_wayland.extension<ShellGlobals>().setForeignGammaControl(this);
+  m_wayland.extension<OutputPowerGlobals>().setForeignSetMode([this](bool on) { return m_x11.setDisplayPower(on); });
   m_installed = true;
   m_x11.setKeyboardStateCallback([this](bool layoutChanged, bool modifiersChanged) {
     if (modifiersChanged) {

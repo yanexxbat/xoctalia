@@ -16,6 +16,7 @@
 #include <cstring>
 #include <string>
 #include <xcb/composite.h>
+#include <xcb/dpms.h>
 #include <xcb/randr.h>
 #include <xcb/shape.h>
 #include <xcb/sync.h>
@@ -895,6 +896,33 @@ void X11Connection::restoreMonitorGamma(std::uint32_t monitorId) {
     m_savedGamma.erase(it);
   }
   flush();
+}
+
+bool X11Connection::setDisplayPower(bool on) {
+  if (m_xcb == nullptr) {
+    return false;
+  }
+  const xcb_query_extension_reply_t* extension = xcb_get_extension_data(m_xcb, &xcb_dpms_id);
+  if (extension == nullptr || extension->present == 0) {
+    kLog.warn("DPMS extension missing: can't change display power");
+    return false;
+  }
+  if (!on) {
+    XcbReply<xcb_dpms_info_reply_t> info(xcb_dpms_info_reply(m_xcb, xcb_dpms_info(m_xcb), nullptr));
+    if (info && info->state == 0) {
+      xcb_dpms_enable(m_xcb);
+      m_dpmsEnabledByUs = true;
+    }
+    xcb_dpms_force_level(m_xcb, XCB_DPMS_DPMS_MODE_OFF);
+  } else {
+    xcb_dpms_force_level(m_xcb, XCB_DPMS_DPMS_MODE_ON);
+    if (m_dpmsEnabledByUs) {
+      xcb_dpms_disable(m_xcb);
+      m_dpmsEnabledByUs = false;
+    }
+  }
+  flush();
+  return true;
 }
 
 X11Connection::LockKeys X11Connection::lockKeys() const {

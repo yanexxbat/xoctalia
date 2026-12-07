@@ -251,7 +251,7 @@ if is_variable('noctalia_ui_x11') and not noctalia_ui_x11.disabled()
   _noctalia_ui_x11_deps = []
   _noctalia_ui_x11_all_found = true
   foreach _noctalia_ui_x11_name : ['x11', 'x11-xcb', 'xcb', 'xcb-randr', 'xcb-xinput', 'xcb-xfixes',
-                                   'xcb-composite', 'xcb-shape', 'xcb-xkb', 'xcb-icccm', 'xcb-cursor', 'xcb-sync',
+                                   'xcb-composite', 'xcb-shape', 'xcb-xkb', 'xcb-icccm', 'xcb-cursor', 'xcb-sync', 'xcb-dpms',
                                    'xkbcommon-x11']
     _noctalia_ui_x11_d = dependency(_noctalia_ui_x11_name, required: noctalia_ui_x11)
     _noctalia_ui_x11_all_found = _noctalia_ui_x11_all_found and _noctalia_ui_x11_d.found()

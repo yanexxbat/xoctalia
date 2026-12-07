@@ -24,6 +24,9 @@ void OutputPowerGlobals::releaseGlobals() {
 }
 
 bool OutputPowerGlobals::setMode(bool on) {
+  if (m_foreignSetMode) {
+    return m_foreignSetMode(on);
+  }
   if (m_manager == nullptr) {
     return false;
   }
