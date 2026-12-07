@@ -404,7 +404,7 @@ void TooltipManager::showPopup() {
   config.height = contentH;
   config.grab = false;
 
-  m_surface = std::make_unique<PopupSurface>(*m_wayland);
+  m_surface = createPopupWindow(*m_wayland);
   m_surface->setRenderContext(m_renderContext);
   m_surface->setDismissedCallback([this] { scheduleDestroyPopup(); });
 

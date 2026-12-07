@@ -11,6 +11,7 @@ class CompositorPlatform;
 class ConfigService;
 class Node;
 class PopupSurface;
+class PopupWindow;
 class RenderContext;
 struct DesktopAction;
 struct DesktopEntry;
@@ -28,7 +29,7 @@ namespace shell::dock {
     DockPopup();
     ~DockPopup();
 
-    std::unique_ptr<PopupSurface> surface;
+    std::unique_ptr<PopupWindow> surface;
     std::unique_ptr<Node> sceneRoot;
     popup_chrome::Geometry chrome;
     InputDispatcher inputDispatcher;

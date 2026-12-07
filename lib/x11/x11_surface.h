@@ -127,8 +127,17 @@ public:
   void setExclusiveZone(std::int32_t exclusiveZone);
   // Re-reads the monitor after a RandR change; closes the surface if its monitor is gone.
   void syncMonitor();
+  // Absolute placement in root pixels (popups), replacing the anchor rules. Applied at once on a live window.
+  void setFixedGeometry(std::int32_t x, std::int32_t y, std::uint32_t width, std::uint32_t height);
+  [[nodiscard]] std::int32_t rootX() const noexcept { return m_geometry.x; }
+  [[nodiscard]] std::int32_t rootY() const noexcept { return m_geometry.y; }
+  [[nodiscard]] std::uint32_t pixelWidth() const noexcept { return m_geometry.width; }
+  [[nodiscard]] std::uint32_t pixelHeight() const noexcept { return m_geometry.height; }
 
   void setKeyboardInteractivity(X11Keyboard mode);
+  // An X client holds one keyboard grab: when another window of ours grabbed and let go (a menu over a launcher),
+  // an Exclusive surface takes the grab back with this.
+  void reacquireKeyboardGrab();
   // Empty rects = the whole window accepts input. Coordinates are surface-local logical pixels.
   void setInputRegion(const std::vector<InputRect>& rects);
   void setClickThrough(bool clickThrough);
@@ -246,6 +255,7 @@ private:
   bool m_firstFrameRendered = false;
   bool m_holdFirstFrameForPendingContent = true;
   std::uint64_t m_renderCount = 0;
+  std::optional<PixelGeometry> m_fixedGeometry;
   std::function<bool()> m_firstFrameGate;
   std::optional<std::chrono::steady_clock::time_point> m_pendingContentDeadline;
   Timer m_pendingContentTimer;

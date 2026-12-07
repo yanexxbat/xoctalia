@@ -91,7 +91,7 @@ namespace popup_chrome {
     config.offsetY = adjustedOffsetY(config.offsetY, geometry, attachment.vertical);
   }
 
-  void setContentInputRegion(PopupSurface& surface, const Geometry& geometry) {
+  void setContentInputRegion(PopupWindow& surface, const Geometry& geometry) {
     surface.setInputRegion({geometry.inputRect()});
   }
 

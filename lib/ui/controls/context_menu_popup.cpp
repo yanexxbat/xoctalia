@@ -102,7 +102,7 @@ void ContextMenuPopup::open(ContextMenuPopupRequest request) {
   };
   popup_chrome::applyToConfig(popupCfg, chrome, resolvedPlacement.chromeAttachment);
 
-  m_surface = std::make_unique<PopupSurface>(m_wayland);
+  m_surface = createPopupWindow(m_wayland);
   m_surface->setRenderContext(&m_renderContext);
   m_surface->renderTarget().setTextScale(request.textScale);
 

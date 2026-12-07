@@ -193,7 +193,7 @@ protected:
   LayerPopupHostRegistry* m_popupHosts = nullptr;
   std::optional<float> m_textScale;
 
-  std::unique_ptr<PopupSurface> m_surface;
+  std::unique_ptr<PopupWindow> m_surface;
   popup_chrome::Geometry m_chrome;
   AnimationManager m_animations;
   std::unique_ptr<Node> m_sceneRoot;

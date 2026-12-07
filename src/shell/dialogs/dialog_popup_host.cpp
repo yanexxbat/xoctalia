@@ -105,7 +105,7 @@ bool DialogPopupHost::openPopup(std::uint32_t width, std::uint32_t height) {
   }
   m_parentSurface = parentContext->surface;
 
-  auto surface = std::make_unique<PopupSurface>(*m_wayland);
+  auto surface = createPopupWindow(*m_wayland);
   surface->setRenderContext(m_renderContext);
   surface->renderTarget().setTextScale(m_textScale);
   surface->setAnimationManager(&m_animations);
@@ -162,7 +162,7 @@ bool DialogPopupHost::openPopupAsChild(PopupSurfaceConfig config, const XdgPopup
   destroyPopup();
   m_parentSurface = parent.wlSurface;
 
-  auto surface = std::make_unique<PopupSurface>(*m_wayland);
+  auto surface = createPopupWindow(*m_wayland);
   surface->setRenderContext(m_renderContext);
   surface->renderTarget().setTextScale(m_textScale);
   surface->setAnimationManager(&m_animations);

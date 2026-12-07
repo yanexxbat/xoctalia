@@ -15,6 +15,7 @@
 
 class Node;
 class PopupSurface;
+class PopupWindow;
 class RenderContext;
 class WaylandConnection;
 struct KeyboardEvent;
@@ -88,7 +89,7 @@ private:
 
   WaylandConnection& m_wayland;
   RenderContext& m_renderContext;
-  std::unique_ptr<PopupSurface> m_surface;
+  std::unique_ptr<PopupWindow> m_surface;
   std::unique_ptr<Node> m_sceneRoot;
   InputDispatcher m_inputDispatcher;
   ScrollViewState m_scrollState{};

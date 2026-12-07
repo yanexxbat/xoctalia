@@ -61,7 +61,11 @@ PopupParentAttach LayerShell::popupAttach(zwlr_layer_surface_v1* layerSurface) {
   if (layerSurface == nullptr) {
     return {};
   }
-  return [layerSurface](xdg_popup* popup) { zwlr_layer_surface_v1_get_popup(layerSurface, popup); };
+  return LayerSurfacePopupAttach{.layerSurface = layerSurface};
+}
+
+void LayerSurfacePopupAttach::operator()(xdg_popup* popup) const {
+  zwlr_layer_surface_v1_get_popup(layerSurface, popup);
 }
 
 PopupKeyboardGrab LayerShell::popupKeyboardGrab(wl_surface* surface) {

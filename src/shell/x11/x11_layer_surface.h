@@ -1,6 +1,7 @@
 #pragma once
 
 #include "shell/surface/shell_layer_surface.h"
+#include "shell/x11/x11_shell_window.h"
 #include "x11/x11_surface.h"
 
 #include <cstddef>
@@ -17,7 +18,7 @@ class X11ShellBackend;
 //   Top without, Overlay      -> Overlay (override-redirect, above windows)
 // The role is fixed when the window is created; later layer changes switch only between override-redirect roles.
 // Blur and opaque regions are left to the compositor (picom rules); there is no X11 protocol for them.
-class X11LayerSurface final : public ShellLayerSurface {
+class X11LayerSurface final : public ShellLayerSurface, public X11ShellWindow {
 public:
   X11LayerSurface(X11ShellBackend& backend, LayerSurfaceConfig config);
   ~X11LayerSurface() override;
@@ -51,7 +52,10 @@ public:
   void discardPendingFrameCallback() override {}
 
   [[nodiscard]] wl_surface* wlSurface() const noexcept override;
-  [[nodiscard]] zwlr_layer_surface_v1* layerSurface() const noexcept override { return nullptr; }
+  // An opaque identity here: popups parented to this surface name it through LayerSurfacePopupAttach. Shell code
+  // that would call layer-shell requests on it first looks it up in LayerShell's registry, which holds only
+  // Wayland surfaces.
+  [[nodiscard]] zwlr_layer_surface_v1* layerSurface() const noexcept override;
   [[nodiscard]] std::uint32_t width() const noexcept override { return m_surface.width(); }
   [[nodiscard]] std::uint32_t height() const noexcept override { return m_surface.height(); }
 
@@ -75,7 +79,12 @@ public:
   [[nodiscard]] std::int32_t marginBottom() const noexcept override { return m_config.marginBottom; }
   [[nodiscard]] std::int32_t marginLeft() const noexcept override { return m_config.marginLeft; }
 
-  [[nodiscard]] X11Surface& x11Surface() noexcept { return m_surface; }
+  // X11ShellWindow
+  [[nodiscard]] X11Surface& x11Surface() noexcept override { return m_surface; }
+  [[nodiscard]] bool watchesOutsideClicks() const noexcept override {
+    return m_config.keyboard != LayerShellKeyboard::None;
+  }
+  [[nodiscard]] const X11Surface& x11Surface() const noexcept { return m_surface; }
   [[nodiscard]] wl_output* output() const noexcept { return m_output; }
 
 private:
@@ -89,4 +98,5 @@ private:
   std::function<void()> m_closedCallback;
   // Address used as this surface's wl_surface identity (see ForeignDisplaySource); never dereferenced.
   alignas(std::max_align_t) std::byte m_identity{};
+  alignas(std::max_align_t) std::byte m_layerIdentity{};
 };

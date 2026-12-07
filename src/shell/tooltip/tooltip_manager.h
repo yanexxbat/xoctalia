@@ -13,6 +13,7 @@
 class InputArea;
 class Node;
 class PopupSurface;
+class PopupWindow;
 class RenderContext;
 class Renderer;
 class ConfigService;
@@ -90,7 +91,7 @@ private:
   xdg_surface* m_activeXdgParent = nullptr;
   wl_output* m_activeOutput = nullptr;
 
-  std::unique_ptr<PopupSurface> m_surface;
+  std::unique_ptr<PopupWindow> m_surface;
   AnimationManager m_animations;
   std::unique_ptr<Node> m_sceneRoot;
   AnimationManager::Id m_fadeAnimId = 0;

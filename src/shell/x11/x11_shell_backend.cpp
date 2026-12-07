@@ -3,6 +3,8 @@
 #include "core/input/input_events.h"
 #include "core/log.h"
 #include "shell/x11/x11_layer_surface.h"
+#include "shell/x11/x11_popup_surface.h"
+#include "shell/x11/x11_shell_window.h"
 #include "wayland/output_scale.h"
 
 #include <algorithm>
@@ -25,6 +27,7 @@ X11ShellBackend::~X11ShellBackend() {
   }
   if (m_installed) {
     setForeignLayerSurfaceFactory({});
+    setForeignPopupWindowFactory({});
     m_wayland.setForeignDisplaySource(nullptr);
   }
 }
@@ -35,10 +38,11 @@ bool X11ShellBackend::connect(std::string& error) {
   }
   m_wayland.setForeignDisplaySource(this);
   setForeignLayerSurfaceFactory([this](LayerSurfaceConfig config) { return createLayerSurface(std::move(config)); });
+  setForeignPopupWindowFactory([this] { return createPopupWindow(); });
   m_installed = true;
   m_x11.setMonitorsChangedCallback([this] {
     publishOutputs();
-    for (X11LayerSurface* surface : m_surfaces) {
+    for (X11ShellWindow* surface : std::vector<X11ShellWindow*>(m_surfaces)) {
       surface->x11Surface().syncMonitor();
     }
   });
@@ -102,36 +106,84 @@ std::unique_ptr<ShellLayerSurface> X11ShellBackend::createLayerSurface(LayerSurf
   return std::make_unique<X11LayerSurface>(*this, std::move(config));
 }
 
-void X11ShellBackend::registerSurface(X11LayerSurface& surface) {
+std::unique_ptr<PopupWindow> X11ShellBackend::createPopupWindow() { return std::make_unique<X11PopupSurface>(*this); }
+
+X11LayerSurface* X11ShellBackend::layerSurfaceFor(zwlr_layer_surface_v1* identity) const {
+  for (X11ShellWindow* window : m_surfaces) {
+    if (auto* layer = dynamic_cast<X11LayerSurface*>(window); layer != nullptr && layer->layerSurface() == identity) {
+      return layer;
+    }
+  }
+  return nullptr;
+}
+
+X11PopupSurface* X11ShellBackend::popupFor(xdg_surface* identity) const {
+  for (X11ShellWindow* window : m_surfaces) {
+    if (auto* popup = dynamic_cast<X11PopupSurface*>(window); popup != nullptr && popup->xdgSurface() == identity) {
+      return popup;
+    }
+  }
+  return nullptr;
+}
+
+void X11ShellBackend::registerSurface(X11ShellWindow& surface) {
   m_surfaces.push_back(&surface);
   refreshOutsideClickWatch();
 }
 
 void X11ShellBackend::refreshOutsideClickWatch() {
-  const bool wanted = std::ranges::any_of(m_surfaces, [](X11LayerSurface* surface) {
-    return surface->keyboardInteractivity() != LayerShellKeyboard::None;
-  });
+  const bool wanted =
+      std::ranges::any_of(m_surfaces, [](X11ShellWindow* surface) { return surface->watchesOutsideClicks(); });
   if (wanted && m_outsideClickListener == 0 && m_x11.globalButtonEventsAvailable()) {
-    m_outsideClickListener = m_x11.addGlobalButtonListener([this](std::int32_t x, std::int32_t y) {
-      // Desktop-role surfaces (wallpaper, desktop widgets) sit below everything, like the area a Wayland click
-      // shield covers: a click there is an outside click.
-      const bool onShellWindow = std::ranges::any_of(m_surfaces, [x, y](X11LayerSurface* surface) {
-        const X11Surface& window = surface->x11Surface();
-        return window.config().role != X11SurfaceRole::Desktop && window.mapped() && window.containsRootPoint(x, y);
-      });
-      if (!onShellWindow && m_outsideClickCallback) {
-        m_outsideClickCallback();
-      }
-    });
+    m_outsideClickListener =
+        m_x11.addGlobalButtonListener([this](std::int32_t x, std::int32_t y) { onOutsideClick(x, y); });
   } else if (!wanted && m_outsideClickListener != 0) {
     m_x11.removeGlobalButtonListener(m_outsideClickListener);
     m_outsideClickListener = 0;
   }
 }
 
-void X11ShellBackend::unregisterSurface(X11LayerSurface& surface) {
+void X11ShellBackend::onOutsideClick(std::int32_t x, std::int32_t y) {
+  auto contains = [x, y](X11ShellWindow* window) {
+    const X11Surface& surface = window->x11Surface();
+    return surface.mapped() && surface.containsRootPoint(x, y);
+  };
+  // Grabbing popups close on any press outside every popup (the xdg_popup grab), topmost first. Dismissal usually
+  // destroys the popup, so walk a copy and skip windows that are gone.
+  const bool onPopup = std::ranges::any_of(m_surfaces, [&](X11ShellWindow* window) {
+    return dynamic_cast<X11PopupSurface*>(window) != nullptr && contains(window);
+  });
+  if (!onPopup) {
+    const std::vector<X11ShellWindow*> snapshot = m_surfaces;
+    for (auto it = snapshot.rbegin(); it != snapshot.rend(); ++it) {
+      if (std::ranges::contains(m_surfaces, *it) && (*it)->isGrabbingPopup()) {
+        (*it)->dismissFromOutside();
+      }
+    }
+  }
+  // Panels close on a press outside every shell window. Desktop-role surfaces (wallpaper, desktop widgets) sit
+  // below everything, like the area a Wayland click shield covers, so a click there counts as outside.
+  const bool onShellWindow = std::ranges::any_of(m_surfaces, [&](X11ShellWindow* window) {
+    return window->x11Surface().config().role != X11SurfaceRole::Desktop && contains(window);
+  });
+  if (!onShellWindow && m_outsideClickCallback) {
+    m_outsideClickCallback();
+  }
+}
+
+void X11ShellBackend::unregisterSurface(X11ShellWindow& surface) {
+  const bool hadGrab = surface.isGrabbingPopup();
   std::erase(m_surfaces, &surface);
   refreshOutsideClickWatch();
+  if (hadGrab) {
+    // The popup's keyboard grab was this client's only grab; give it back to the topmost Exclusive surface.
+    for (auto it = m_surfaces.rbegin(); it != m_surfaces.rend(); ++it) {
+      if ((*it)->x11Surface().config().keyboard == X11Keyboard::Exclusive && (*it)->x11Surface().mapped()) {
+        (*it)->x11Surface().reacquireKeyboardGrab();
+        break;
+      }
+    }
+  }
   wl_surface* identity = surface.wlSurface();
   m_wayland.unregisterSurface(identity);
   if (m_pointerSurface == identity) {
@@ -142,12 +194,12 @@ void X11ShellBackend::unregisterSurface(X11LayerSurface& surface) {
   }
 }
 
-void X11ShellBackend::attachSurfaceToOutput(X11LayerSurface& surface, wl_output* output) {
+void X11ShellBackend::attachSurfaceToOutput(X11ShellWindow& surface, wl_output* output) {
   m_wayland.registerSurfaceOutput(surface.wlSurface(), output);
 }
 
-X11LayerSurface* X11ShellBackend::surfaceFor(wl_surface* identity) const {
-  for (X11LayerSurface* surface : m_surfaces) {
+X11ShellWindow* X11ShellBackend::surfaceFor(wl_surface* identity) const {
+  for (X11ShellWindow* surface : m_surfaces) {
     if (surface->wlSurface() == identity) {
       return surface;
     }
@@ -155,7 +207,7 @@ X11LayerSurface* X11ShellBackend::surfaceFor(wl_surface* identity) const {
   return nullptr;
 }
 
-void X11ShellBackend::onSurfacePointer(X11LayerSurface& surface, const PointerEvent& event) {
+void X11ShellBackend::onSurfacePointer(X11ShellWindow& surface, const PointerEvent& event) {
   PointerEvent routed = event;
   routed.surface = surface.wlSurface();
   routed.serial = ++m_serial;
@@ -178,7 +230,7 @@ void X11ShellBackend::onSurfacePointer(X11LayerSurface& surface, const PointerEv
   m_wayland.dispatchForeignPointerEvent(routed);
 }
 
-void X11ShellBackend::onSurfaceKey(X11LayerSurface& surface, const KeyboardEvent& event) {
+void X11ShellBackend::onSurfaceKey(X11ShellWindow& surface, const KeyboardEvent& event) {
   ++m_serial;
   if (m_keyboardSurface == nullptr) {
     // Exclusive surfaces receive keys through a grab, which has no FocusIn.
@@ -187,7 +239,7 @@ void X11ShellBackend::onSurfaceKey(X11LayerSurface& surface, const KeyboardEvent
   m_wayland.dispatchForeignKeyboardEvent(event);
 }
 
-void X11ShellBackend::onSurfaceFocus(X11LayerSurface& surface, bool focused) {
+void X11ShellBackend::onSurfaceFocus(X11ShellWindow& surface, bool focused) {
   wl_surface* identity = surface.wlSurface();
   if (focused) {
     if (m_keyboardSurface != nullptr && m_keyboardSurface != identity) {
@@ -216,7 +268,7 @@ std::vector<std::string> X11ShellBackend::keyboardLayoutNames() const {
 }
 
 void X11ShellBackend::setCursorShape(std::uint32_t /*serial*/, std::uint32_t shape) {
-  if (X11LayerSurface* surface = surfaceFor(m_pointerSurface); surface != nullptr) {
+  if (X11ShellWindow* surface = surfaceFor(m_pointerSurface); surface != nullptr) {
     surface->x11Surface().setCursorShape(shape);
   }
 }

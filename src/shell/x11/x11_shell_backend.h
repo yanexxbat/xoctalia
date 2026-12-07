@@ -1,6 +1,7 @@
 #pragma once
 
 #include "shell/surface/shell_layer_surface.h"
+#include "wayland/popup_window.h"
 #include "wayland/wayland_connection.h"
 #include "x11/x11_connection.h"
 
@@ -13,6 +14,10 @@
 #include <vector>
 
 class X11LayerSurface;
+class X11PopupSurface;
+class X11ShellWindow;
+struct xdg_surface;
+struct zwlr_layer_surface_v1;
 struct KeyboardEvent;
 struct PointerEvent;
 
@@ -47,13 +52,19 @@ public:
   // Re-evaluates whether outside clicks need watching (surfaces added/removed, keyboard mode changed).
   void refreshOutsideClickWatch();
 
-  // Called by X11LayerSurface.
-  void registerSurface(X11LayerSurface& surface);
-  void unregisterSurface(X11LayerSurface& surface);
-  void attachSurfaceToOutput(X11LayerSurface& surface, wl_output* output);
-  void onSurfacePointer(X11LayerSurface& surface, const PointerEvent& event);
-  void onSurfaceKey(X11LayerSurface& surface, const KeyboardEvent& event);
-  void onSurfaceFocus(X11LayerSurface& surface, bool focused);
+  std::unique_ptr<PopupWindow> createPopupWindow();
+
+  // Popup parents, by the identities X11LayerSurface::layerSurface() and X11PopupSurface::xdgSurface() hand out.
+  [[nodiscard]] X11LayerSurface* layerSurfaceFor(zwlr_layer_surface_v1* identity) const;
+  [[nodiscard]] X11PopupSurface* popupFor(xdg_surface* identity) const;
+
+  // Called by X11LayerSurface and X11PopupSurface.
+  void registerSurface(X11ShellWindow& surface);
+  void unregisterSurface(X11ShellWindow& surface);
+  void attachSurfaceToOutput(X11ShellWindow& surface, wl_output* output);
+  void onSurfacePointer(X11ShellWindow& surface, const PointerEvent& event);
+  void onSurfaceKey(X11ShellWindow& surface, const KeyboardEvent& event);
+  void onSurfaceFocus(X11ShellWindow& surface, bool focused);
 
   // ForeignDisplaySource
   [[nodiscard]] wl_surface* lastPointerSurface() const noexcept override { return m_pointerSurface; }
@@ -76,13 +87,14 @@ private:
   };
 
   void publishOutputs();
-  [[nodiscard]] X11LayerSurface* surfaceFor(wl_surface* identity) const;
+  [[nodiscard]] X11ShellWindow* surfaceFor(wl_surface* identity) const;
+  void onOutsideClick(std::int32_t x, std::int32_t y);
 
   WaylandConnection& m_wayland;
   X11Connection m_x11;
   // Kept for the backend's lifetime: a key must not be reused for another monitor while stale copies exist.
   std::unordered_map<std::uint32_t, std::unique_ptr<OutputIdentity>> m_outputIdentities;
-  std::vector<X11LayerSurface*> m_surfaces;
+  std::vector<X11ShellWindow*> m_surfaces; // creation order: later ones stack above earlier ones
   wl_surface* m_pointerSurface = nullptr;
   wl_surface* m_keyboardSurface = nullptr;
   double m_pointerX = 0.0;

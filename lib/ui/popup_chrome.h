@@ -7,6 +7,7 @@
 class Box;
 class Node;
 class PopupSurface;
+class PopupWindow;
 class RectNode;
 struct InputRect;
 struct PopupSurfaceConfig;
@@ -53,7 +54,7 @@ namespace popup_chrome {
   adjustedOffsetY(std::int32_t baseOffset, const Geometry& geometry, VerticalAttachment attachment) noexcept;
 
   void applyToConfig(PopupSurfaceConfig& config, const Geometry& geometry, Attachment attachment) noexcept;
-  void setContentInputRegion(PopupSurface& surface, const Geometry& geometry);
+  void setContentInputRegion(PopupWindow& surface, const Geometry& geometry);
   RectNode* addShadow(
       Node& parent, const Geometry& geometry, const ShadowStyle& shadow, float radius, float backgroundOpacity = 1.0F
   );

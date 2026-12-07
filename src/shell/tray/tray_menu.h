@@ -48,7 +48,7 @@ public:
 private:
   struct MenuInstance {
     wl_output* output = nullptr;
-    std::unique_ptr<PopupSurface> surface;
+    std::unique_ptr<PopupWindow> surface;
     std::unique_ptr<Node> sceneRoot;
     popup_chrome::Geometry chrome;
     InputDispatcher inputDispatcher;

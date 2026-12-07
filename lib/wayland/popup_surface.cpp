@@ -370,3 +370,21 @@ void PopupSurface::destroyRoleObjects() {
     xdg_surface_destroy(surface);
   }
 }
+
+namespace {
+
+  ForeignPopupWindowFactory& foreignPopupFactory() {
+    static ForeignPopupWindowFactory factory;
+    return factory;
+  }
+
+} // namespace
+
+std::unique_ptr<PopupWindow> createPopupWindow(WaylandConnection& connection) {
+  if (!connection.isConnected() && foreignPopupFactory()) {
+    return foreignPopupFactory()();
+  }
+  return std::make_unique<PopupSurface>(connection);
+}
+
+void setForeignPopupWindowFactory(ForeignPopupWindowFactory factory) { foreignPopupFactory() = std::move(factory); }

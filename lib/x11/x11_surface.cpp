@@ -71,6 +71,9 @@ std::uint32_t X11Surface::toPixels(std::int32_t logical) const noexcept {
 }
 
 X11Surface::PixelGeometry X11Surface::computeGeometry(const X11Monitor& monitor) const {
+  if (m_fixedGeometry.has_value()) {
+    return *m_fixedGeometry;
+  }
   const std::uint32_t anchor = m_config.anchor;
   const bool left = (anchor & X11Anchor::Left) != 0;
   const bool right = (anchor & X11Anchor::Right) != 0;
@@ -480,6 +483,19 @@ void X11Surface::setMargins(std::int32_t top, std::int32_t right, std::int32_t b
   m_config.marginBottom = bottom;
   m_config.marginLeft = left;
   applyGeometry();
+}
+
+void X11Surface::setFixedGeometry(std::int32_t x, std::int32_t y, std::uint32_t width, std::uint32_t height) {
+  m_fixedGeometry = PixelGeometry{.x = x, .y = y, .width = std::max(width, 1U), .height = std::max(height, 1U)};
+  applyGeometry();
+}
+
+void X11Surface::reacquireKeyboardGrab() {
+  if (m_config.keyboard != X11Keyboard::Exclusive || !m_mapped) {
+    return;
+  }
+  m_keyboardGrabbed = false;
+  grabKeyboard();
 }
 
 void X11Surface::setExclusiveZone(std::int32_t exclusiveZone) {

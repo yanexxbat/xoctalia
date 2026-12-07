@@ -86,6 +86,10 @@ bool X11LayerSurface::initialize(wl_output* output) {
   return m_surface.initialize(*monitorId);
 }
 
+zwlr_layer_surface_v1* X11LayerSurface::layerSurface() const noexcept {
+  return reinterpret_cast<zwlr_layer_surface_v1*>(const_cast<std::byte*>(&m_layerIdentity));
+}
+
 wl_surface* X11LayerSurface::wlSurface() const noexcept {
   return reinterpret_cast<wl_surface*>(const_cast<std::byte*>(&m_identity));
 }
