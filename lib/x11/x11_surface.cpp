@@ -182,7 +182,8 @@ bool X11Surface::initialize(std::uint32_t monitorId) {
   m_running = true;
   updateLogicalSize(m_geometry.width, m_geometry.height);
   // Like the Wayland Surface: the render target exists before the first configure, so layout code run from the
-  // configure callback can measure text with the target's renderer.
+  // configure callback can measure text with the target's renderer. EGL talks to the server on its own connection.
+  m_connection.sync();
   (void)ensureRenderTarget();
   if (m_configureCallback) {
     m_configureCallback(m_width, m_height);

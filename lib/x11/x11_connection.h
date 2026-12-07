@@ -53,9 +53,9 @@ public:
   virtual void onX11Destroyed() = 0;
 };
 
-// X11 transport: one Xlib Display (EGL's X11 platform needs it) whose XCB connection owns the event
-// queue. Holds atoms, extension state, RandR monitors, keyboard state (xkbcommon-x11), XInput2
-// pointer input and cursors. It never knows about surfaces' content or the shell.
+// X11 transport: an Xlib Display used only by EGL (its X11 platform needs one) and a separate XCB connection for
+// everything else, read only by this class. Holds atoms, extension state, RandR monitors, keyboard state
+// (xkbcommon-x11), XInput2 pointer input and cursors. It never knows about surfaces' content or the shell.
 class X11Connection final : public PollSource {
 public:
   struct Extensions {
@@ -157,6 +157,9 @@ public:
   getCardinalProperty(xcb_window_t window, xcb_atom_t property, xcb_atom_t type = XCB_ATOM_CARDINAL);
 
   void flush();
+  // Round trip: when it returns, the server has processed every earlier request on this connection, so the EGL
+  // (Xlib) connection can use a window created here.
+  void sync();
   // Processes every event already read from the connection, plus any newly readable ones.
   void dispatchEvents();
 

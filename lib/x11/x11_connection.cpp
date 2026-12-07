@@ -210,7 +210,10 @@ bool X11Connection::connect(const char* displayName, std::string& error) {
     return true;
   }
 
-  // EGL drivers may call Xlib from their own threads.
+  // Two connections. The Xlib display exists only for EGL (EGL_PLATFORM_X11_KHR needs one); its driver may read that
+  // socket from its own threads, which would pull our events into XCB's queue without the fd ever turning readable
+  // for the main loop. Everything else (windows, input, properties) uses a separate XCB connection that only this
+  // class reads. X resources are server-side, so EGL can use the windows created here (see sync()).
   XInitThreads();
   m_display = XOpenDisplay(displayName);
   if (m_display == nullptr) {
@@ -219,15 +222,15 @@ bool X11Connection::connect(const char* displayName, std::string& error) {
     return false;
   }
   XSetErrorHandler(xlibErrorHandler);
-  m_xcb = XGetXCBConnection(m_display);
-  XSetEventQueueOwner(m_display, XCBOwnsEventQueue);
-  if (xcb_connection_has_error(m_xcb) != 0) {
-    error = "X connection reported an error right after connecting";
+  int screenNumber = 0;
+  m_xcb = xcb_connect(displayName, &screenNumber);
+  if (m_xcb == nullptr || xcb_connection_has_error(m_xcb) != 0) {
+    error = "cannot open an XCB connection to the X display";
     disconnect();
     return false;
   }
 
-  m_screenNumber = DefaultScreen(m_display);
+  m_screenNumber = screenNumber;
   auto it = xcb_setup_roots_iterator(xcb_get_setup(m_xcb));
   for (int i = 0; i < m_screenNumber && it.rem > 0; ++i) {
     xcb_screen_next(&it);
@@ -319,6 +322,9 @@ void X11Connection::disconnect() {
   if (m_cursorContext != nullptr) {
     xcb_cursor_context_free(m_cursorContext);
     m_cursorContext = nullptr;
+  }
+  if (m_xcb != nullptr) {
+    xcb_disconnect(m_xcb);
   }
   if (m_display != nullptr) {
     XCloseDisplay(m_display);
@@ -997,6 +1003,13 @@ X11Connection::getCardinalProperty(xcb_window_t window, xcb_atom_t property, xcb
   const auto* data = static_cast<const std::uint32_t*>(xcb_get_property_value(reply.get()));
   out.assign(data, data + xcb_get_property_value_length(reply.get()) / 4);
   return out;
+}
+
+void X11Connection::sync() {
+  if (m_xcb == nullptr) {
+    return;
+  }
+  std::free(xcb_get_input_focus_reply(m_xcb, xcb_get_input_focus(m_xcb), nullptr));
 }
 
 void X11Connection::flush() {
