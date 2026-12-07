@@ -25,7 +25,7 @@ public:
 
 private:
   struct Corner {
-    std::unique_ptr<LayerSurface> surface;
+    std::unique_ptr<ShellLayerSurface> surface;
     std::unique_ptr<Node> sceneRoot;
     std::uint32_t builtWidth = 0;
     std::uint32_t builtHeight = 0;

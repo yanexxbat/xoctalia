@@ -92,7 +92,7 @@ private:
     wl_output* output = nullptr;
     std::int32_t scale = 1;
     float uiLayoutScale = 1.0F;
-    std::unique_ptr<LayerSurface> surface;
+    std::unique_ptr<ShellLayerSurface> surface;
     // sceneRoot must be destroyed before `animations` — ~Node() calls cancelForOwner().
     AnimationManager animations;
     std::unique_ptr<Node> sceneRoot;

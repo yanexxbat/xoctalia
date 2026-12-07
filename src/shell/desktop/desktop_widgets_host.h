@@ -53,7 +53,7 @@ private:
     wl_output* output = nullptr;
     // Declared before surface so the surface never outlives the overlay it points at.
     WallpaperMaskNode wallpaperMask;
-    std::unique_ptr<LayerSurface> surface;
+    std::unique_ptr<ShellLayerSurface> surface;
     AnimationManager animations;
     InputDispatcher inputDispatcher;
     std::unique_ptr<Node> sceneRoot;

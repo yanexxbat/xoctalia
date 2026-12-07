@@ -2371,7 +2371,7 @@ void NotificationToast::ensureSurfaces() {
         .prewarmBlur = true,
     };
 
-    inst->surface = std::make_unique<LayerSurface>(*m_wayland, std::move(surfaceConfig));
+    inst->surface = createShellLayerSurface(*m_wayland, std::move(surfaceConfig));
     inst->surface->setRenderContext(m_renderContext);
 
     auto* instPtr = inst.get();

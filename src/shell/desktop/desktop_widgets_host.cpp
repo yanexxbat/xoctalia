@@ -362,7 +362,7 @@ void DesktopWidgetsHost::createInstance(const DesktopWidgetState& state, const W
   instance->intrinsicWidth = intrinsicWidth;
   instance->intrinsicHeight = intrinsicHeight;
 
-  instance->surface = std::make_unique<LayerSurface>(*m_wayland, std::move(surfaceConfig));
+  instance->surface = createShellLayerSurface(*m_wayland, std::move(surfaceConfig));
   instance->surface->setRenderContext(m_renderContext);
   instance->surface->setAnimationManager(&instance->animations);
 

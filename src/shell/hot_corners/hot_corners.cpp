@@ -176,7 +176,7 @@ void HotCorners::buildCorner(Corner& corner, int position, wl_output* output) {
       .exclusiveZone = -1,
   };
 
-  corner.surface = std::make_unique<LayerSurface>(*m_wayland, surfaceConfig);
+  corner.surface = createShellLayerSurface(*m_wayland, surfaceConfig);
   corner.surface->initialize(output);
 
   auto inputArea = ui::inputArea({});

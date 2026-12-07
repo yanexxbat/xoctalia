@@ -121,7 +121,7 @@ private:
   // Declared before the scene: ~Node() calls cancelForOwner() on the manager, so the scene must die first.
   AnimationManager m_animations;
   InputDispatcher m_inputDispatcher;
-  std::unique_ptr<LayerSurface> m_surface;
+  std::unique_ptr<ShellLayerSurface> m_surface;
   std::unique_ptr<Node> m_sceneRoot;
   Flex* m_flex = nullptr;
   std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);

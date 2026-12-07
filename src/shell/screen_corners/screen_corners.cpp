@@ -143,7 +143,7 @@ void ScreenCorners::ensureSurfaces() {
       };
 
       auto& corner = inst->corners[i];
-      corner.surface = std::make_unique<LayerSurface>(*m_wayland, std::move(surfaceConfig));
+      corner.surface = createShellLayerSurface(*m_wayland, std::move(surfaceConfig));
       corner.surface->setRenderContext(m_renderContext);
 
       auto* cornerPtr = &corner;

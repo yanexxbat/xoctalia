@@ -99,7 +99,7 @@ private:
   struct OverlaySurface {
     std::string outputName;
     wl_output* output = nullptr;
-    std::unique_ptr<LayerSurface> surface;
+    std::unique_ptr<ShellLayerSurface> surface;
     AnimationManager animations;
     InputDispatcher inputDispatcher;
     std::unique_ptr<Node> sceneRoot;

@@ -19,6 +19,7 @@ class HttpClient;
 class Input;
 class InputArea;
 class LayerSurface;
+class ShellLayerSurface;
 class NotificationManager;
 class Node;
 class ProgressBar;
@@ -91,7 +92,7 @@ private:
   struct Instance {
     wl_output* output = nullptr;
 
-    std::unique_ptr<LayerSurface> surface;
+    std::unique_ptr<ShellLayerSurface> surface;
     // Declaration order matters: sceneRoot must be destroyed before `animations`,
     // because ~Node() calls cancelForOwner() on its AnimationManager.
     AnimationManager animations;

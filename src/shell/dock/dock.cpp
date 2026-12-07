@@ -762,7 +762,7 @@ void Dock::createInstance(const WaylandOutput& output) {
       cfg, shadowConfig, instance->fractionalScale, instance->outputLogicalWidth, instance->outputLogicalHeight
   );
 
-  instance->surface = std::make_unique<LayerSurface>(m_platform->wayland(), std::move(lsCfg));
+  instance->surface = createShellLayerSurface(m_platform->wayland(), std::move(lsCfg));
   instance->surface->setRenderContext(m_renderContext);
 
   auto* inst = instance.get();

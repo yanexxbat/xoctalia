@@ -76,7 +76,7 @@ private:
     // the scene (and the panel nodes parented into it) must die first.
     AnimationManager animations;
     InputDispatcher inputDispatcher;
-    std::unique_ptr<LayerSurface> surface;
+    std::unique_ptr<ShellLayerSurface> surface;
     std::unique_ptr<Node> sceneRoot;
     Node* contentNode = nullptr;
     Box* bgNode = nullptr;

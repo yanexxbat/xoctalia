@@ -119,7 +119,7 @@ void IdleGraceOverlay::ensureSurfaces() {
         .defaultHeight = 1080,
     };
 
-    inst->surface = std::make_unique<LayerSurface>(*m_wayland, std::move(surfaceConfig));
+    inst->surface = createShellLayerSurface(*m_wayland, std::move(surfaceConfig));
     auto* instPtr = inst.get();
     inst->surface->setConfigureCallback([instPtr](std::uint32_t /*width*/, std::uint32_t /*height*/) {
       instPtr->surface->requestLayout();

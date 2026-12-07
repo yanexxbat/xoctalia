@@ -641,7 +641,7 @@ struct WindowSwitcher::Instance {
   wl_output* output = nullptr;
   float uiLayoutScale = 1.0F;
   float contentScale = 1.0F;
-  std::unique_ptr<LayerSurface> surface;
+  std::unique_ptr<ShellLayerSurface> surface;
   AnimationManager animations;
   std::unique_ptr<Node> sceneRoot;
   InputArea* input = nullptr;
@@ -1758,7 +1758,7 @@ void WindowSwitcher::ensureSurface() {
       .prewarmBlur = true,
   };
 
-  inst->surface = std::make_unique<LayerSurface>(*m_wayland, std::move(config));
+  inst->surface = createShellLayerSurface(*m_wayland, std::move(config));
   inst->surface->setRenderContext(m_renderContext);
   inst->surface->setAnimationManager(&inst->animations);
 

@@ -38,7 +38,7 @@ private:
   struct Instance {
     wl_output* output = nullptr;
     std::int32_t scale = 1;
-    std::unique_ptr<LayerSurface> surface;
+    std::unique_ptr<ShellLayerSurface> surface;
     AnimationManager animations;
     std::unique_ptr<Node> sceneRoot;
     Box* dim = nullptr;

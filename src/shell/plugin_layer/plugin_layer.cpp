@@ -153,7 +153,7 @@ bool PluginLayer::initialize(const scripting::PluginLayerConfig& config) {
       .defaultHeight = height != 0 ? height : outputHeight,
   };
 
-  m_surface = std::make_unique<LayerSurface>(m_services.platform.wayland(), std::move(surfaceConfig));
+  m_surface = createShellLayerSurface(m_services.platform.wayland(), std::move(surfaceConfig));
   m_surface->setRenderContext(m_services.renderContext);
   m_surface->setAnimationManager(&m_animations);
   m_surface->setConfigureCallback([this](std::uint32_t /*width*/, std::uint32_t /*height*/) {

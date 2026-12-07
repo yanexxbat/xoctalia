@@ -19,6 +19,7 @@ class ConfigService;
 class Flex;
 class InputArea;
 class LayerSurface;
+class ShellLayerSurface;
 class Node;
 class RenderContext;
 struct wl_output;
@@ -42,7 +43,7 @@ namespace shell::dock {
     std::vector<DesktopEntry> pinnedEntries;
     std::uint64_t modelSerial = 0;
     std::uint64_t entriesVersion = 0;
-    std::unique_ptr<LayerSurface> surface;
+    std::unique_ptr<ShellLayerSurface> surface;
     // sceneRoot must be destroyed before `animations`: ~Node() calls cancelForOwner().
     AnimationManager animations;
     std::unique_ptr<Node> sceneRoot;

@@ -392,7 +392,7 @@ void DesktopWidgetsEditor::createSurface(const WaylandOutput& output) {
   overlay->outputName = desktop_widgets::outputKey(output);
   overlay->output = output.output;
   overlay->sceneRebuildRequested = true;
-  overlay->surface = std::make_unique<LayerSurface>(*m_wayland, std::move(surfaceConfig));
+  overlay->surface = createShellLayerSurface(*m_wayland, std::move(surfaceConfig));
   overlay->surface->setRenderContext(m_renderContext);
   overlay->surface->setAnimationManager(&overlay->animations);
   overlay->inputDispatcher.setCursorShapeCallback([this](std::uint32_t serial, std::uint32_t shape) {
