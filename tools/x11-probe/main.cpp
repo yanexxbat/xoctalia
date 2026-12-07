@@ -3,6 +3,7 @@
 //   noctalia-x11-probe [--probe]              print extensions, compositor, WM, monitors, EGL config, VXWM state
 //   noctalia-x11-probe --demo [SECONDS]       a Noctalia-rendered bar on every monitor (default 10 s)
 //                       [--no-strut]          don't reserve screen space for the demo bars
+//                       [--keyboard]          bars take keyboard focus on click (X11Keyboard::OnDemand)
 //                       [--seconds]           clock with seconds (redraws every second; default HH:MM = idle bar)
 //                       [--position top|bottom]
 //
@@ -177,8 +178,8 @@ namespace {
 
   class Demo {
   public:
-    Demo(X11Connection& x11, RenderContext& render, bool strut, bool bottom, bool seconds)
-        : m_x11(x11), m_render(render), m_strut(strut), m_bottom(bottom), m_seconds(seconds) {}
+    Demo(X11Connection& x11, RenderContext& render, bool strut, bool bottom, bool seconds, bool keyboard)
+        : m_x11(x11), m_render(render), m_strut(strut), m_bottom(bottom), m_seconds(seconds), m_keyboard(keyboard) {}
 
     void start() {
       for (const auto& monitor : m_x11.monitors()) {
@@ -229,6 +230,7 @@ namespace {
               .marginRight = kMargin,
               .marginBottom = m_bottom ? kMargin : 0,
               .marginLeft = kMargin,
+              .keyboard = m_keyboard ? X11Keyboard::OnDemand : X11Keyboard::None,
           }
       );
       Bar* raw = bar.get();
@@ -240,7 +242,18 @@ namespace {
       });
       surface.setPointerEventCallback([this, raw](const PointerEvent& event) { onPointer(*raw, event); });
       surface.setKeyboardEventCallback([raw](const KeyboardEvent& event) {
+        if (std::getenv("NOCTALIA_X11_PROBE_TRACE") != nullptr) {
+          std::println(
+              "key {} sym=0x{:x} utf32=0x{:x} mods=0x{:x} pressed={} repeat={}", raw->monitorName, event.sym,
+              event.utf32, event.modifiers, event.pressed, event.repeat
+          );
+        }
         raw->input.keyEvent(event.sym, event.utf32, event.modifiers, event.pressed, event.preedit);
+      });
+      surface.setFocusCallback([raw](bool focused) {
+        if (std::getenv("NOCTALIA_X11_PROBE_TRACE") != nullptr) {
+          std::println("focus {} {}", raw->monitorName, focused ? "in" : "out");
+        }
       });
       surface.setClosedCallback([this, id = monitor.id] {
         DeferredCall::callLater([this, id] {
@@ -348,6 +361,7 @@ namespace {
           })
       );
       bar.root->addChild(std::move(row));
+      bar.root->setAnimationManager(&bar.animations);
       bar.input.setSceneRoot(bar.root.get());
       bar.surface->setSceneRoot(bar.root.get());
     }
@@ -439,6 +453,7 @@ namespace {
     bool m_strut = true;
     bool m_bottom = false;
     bool m_seconds = false;
+    bool m_keyboard = false;
     bool m_quit = false;
     std::uint64_t m_rootListener = 0;
     std::uint64_t m_wmEvents = 0;
@@ -648,6 +663,7 @@ int main(int argc, char** argv) {
   bool strut = true;
   bool bottom = false;
   bool clockSeconds = false;
+  bool keyboard = false;
   int seconds = 10;
   std::filesystem::path snapshotDir;
   for (int i = 1; i < argc; ++i) {
@@ -659,6 +675,8 @@ int main(int argc, char** argv) {
       if (i + 1 < argc && std::isdigit(static_cast<unsigned char>(argv[i + 1][0])) != 0) {
         seconds = std::atoi(argv[++i]);
       }
+    } else if (arg == "--keyboard") {
+      keyboard = true;
     } else if (arg == "--seconds") {
       clockSeconds = true;
     } else if (arg == "--no-strut") {
@@ -670,7 +688,8 @@ int main(int argc, char** argv) {
     } else {
       std::println(
           stderr,
-          "usage: {} [--probe] [--demo [SECONDS]] [--no-strut] [--seconds] [--position top|bottom] [--snapshot DIR]",
+          "usage: {} [--probe] [--demo [SECONDS]] [--no-strut] [--keyboard] [--seconds] [--position top|bottom] "
+          "[--snapshot DIR]",
           argv[0]
       );
       return 2;
@@ -711,7 +730,7 @@ int main(int argc, char** argv) {
   const long rssRenderer = rssKiB();
 
   const int signalFd = makeSignalFd();
-  Demo app(x11, render, strut, bottom, clockSeconds);
+  Demo app(x11, render, strut, bottom, clockSeconds, keyboard);
   app.start();
 
   const long rssStart = rssKiB();
