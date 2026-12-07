@@ -143,6 +143,17 @@ public:
   void watchForeignWindow(xcb_window_t window);
   void unwatchForeignWindow(xcb_window_t window);
 
+  // Raw event hooks (selections for the clipboard): called before the built-in handling; a hook returns true when it
+  // consumed the event.
+  using EventHook = std::function<bool(const xcb_generic_event_t* event)>;
+  std::uint64_t addEventHook(EventHook hook);
+  void removeEventHook(std::uint64_t token);
+  // An unmapped InputOnly window with PropertyChange selected, owned by this connection (selection owner/requestor).
+  xcb_window_t createHelperWindow();
+  void destroyHelperWindow(xcb_window_t window);
+  // Largest single ChangeProperty payload this server takes, in bytes (bigger transfers need INCR).
+  [[nodiscard]] std::size_t maxPropertyBytes() const;
+
   // PropertyNotify on the root window (EWMH state, window manager IPC). Returns a token for removal.
   std::uint64_t addRootPropertyListener(PropertyCallback callback);
   void removeRootPropertyListener(std::uint64_t token);
@@ -269,6 +280,7 @@ private:
   std::unordered_map<xcb_window_t, X11WindowEventSink*> m_sinks;
   std::vector<std::pair<std::uint64_t, PropertyCallback>> m_rootPropertyListeners;
   ForeignWindowCallback m_foreignWindowCallback;
+  std::vector<std::pair<std::uint64_t, EventHook>> m_eventHooks;
   std::vector<std::pair<std::uint64_t, GlobalButtonCallback>> m_globalButtonListeners;
   std::uint64_t m_nextListenerToken = 1;
 

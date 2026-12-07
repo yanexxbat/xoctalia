@@ -1186,6 +1186,46 @@ void X11Connection::selectPointerInput(xcb_window_t window) {
   xcb_input_xi_select_events(m_xcb, window, 1, &selection.head);
 }
 
+std::uint64_t X11Connection::addEventHook(EventHook hook) {
+  const std::uint64_t token = m_nextListenerToken++;
+  m_eventHooks.emplace_back(token, std::move(hook));
+  return token;
+}
+
+void X11Connection::removeEventHook(std::uint64_t token) {
+  std::erase_if(m_eventHooks, [token](const auto& entry) { return entry.first == token; });
+}
+
+xcb_window_t X11Connection::createHelperWindow() {
+  if (m_xcb == nullptr) {
+    return XCB_WINDOW_NONE;
+  }
+  const xcb_window_t window = xcb_generate_id(m_xcb);
+  const std::uint32_t mask = XCB_EVENT_MASK_PROPERTY_CHANGE;
+  xcb_create_window(
+      m_xcb, XCB_COPY_FROM_PARENT, window, root(), -1, -1, 1, 1, 0, XCB_WINDOW_CLASS_INPUT_ONLY, XCB_COPY_FROM_PARENT,
+      XCB_CW_EVENT_MASK, &mask
+  );
+  flush();
+  return window;
+}
+
+void X11Connection::destroyHelperWindow(xcb_window_t window) {
+  if (m_xcb != nullptr && window != XCB_WINDOW_NONE) {
+    xcb_destroy_window(m_xcb, window);
+    flush();
+  }
+}
+
+std::size_t X11Connection::maxPropertyBytes() const {
+  if (m_xcb == nullptr) {
+    return 0;
+  }
+  // Maximum request length is in 4-byte units; leave room for the ChangeProperty header.
+  const std::size_t bytes = static_cast<std::size_t>(xcb_get_maximum_request_length(m_xcb)) * 4;
+  return std::min<std::size_t>(bytes > 64 ? bytes - 64 : bytes, 256 * 1024);
+}
+
 void X11Connection::watchForeignWindow(xcb_window_t window) {
   if (m_xcb == nullptr || window == XCB_WINDOW_NONE) {
     return;
@@ -1436,6 +1476,15 @@ void X11Connection::dispatchEvents() {
 
 void X11Connection::handleEvent(xcb_generic_event_t* event) {
   const std::uint8_t type = event->response_type & 0x7F;
+
+  if (!m_eventHooks.empty() && type != 0) {
+    const auto hooks = m_eventHooks; // a hook may add or remove hooks
+    for (const auto& [token, hook] : hooks) {
+      if (hook(event)) {
+        return;
+      }
+    }
+  }
 
   if (type == 0) {
     const auto* error = reinterpret_cast<const xcb_generic_error_t*>(event);

@@ -539,6 +539,11 @@ void Application::syncClipboardService() {
   // every text field. The toggle only controls history retention/persistence
   // and the history UI.
   m_wayland.extension<ClipboardGlobals>().setClipboardService(&m_clipboardService);
+#ifdef NOCTALIA_HAVE_X11
+  if (m_x11Backend != nullptr) {
+    m_x11Backend->attachClipboard(m_clipboardService);
+  }
+#endif
   Input::setTextClipboard(&m_clipboardService);
   m_clipboardService.setHistoryRetentionEnabled(enabled);
   // Taking the selection over when its owner exits belongs to that same live

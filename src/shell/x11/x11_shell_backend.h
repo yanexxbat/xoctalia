@@ -19,6 +19,8 @@ class X11PopupSurface;
 class X11ShellWindow;
 class X11Toplevels;
 class X11IdleNotifier;
+class X11Clipboard;
+class ClipboardService;
 class WaylandToplevels;
 struct xdg_surface;
 struct zwlr_layer_surface_v1;
@@ -60,6 +62,9 @@ public:
 
   // The shell's own idle inhibitors (caffeine): X11 has no protocol for them, so idle notifications honour this.
   void setIdleInhibited(bool inhibited);
+
+  // Connects the shell's clipboard service to the CLIPBOARD selection (idempotent).
+  void attachClipboard(ClipboardService& service);
 
   // Starts feeding the window manager's application windows into the shell's toplevel model.
   void attachToplevels(WaylandToplevels& model);
@@ -121,5 +126,6 @@ private:
   std::function<void()> m_outsideClickCallback;
   std::unique_ptr<X11Toplevels> m_toplevels;
   std::unique_ptr<X11IdleNotifier> m_idleNotifier;
+  std::unique_ptr<X11Clipboard> m_clipboard;
   std::uint64_t m_outsideClickListener = 0;
 };

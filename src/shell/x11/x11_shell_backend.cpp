@@ -4,6 +4,7 @@
 #include "core/log.h"
 #include "shell/wayland/output_power_globals.h"
 #include "shell/wayland/shell_globals.h"
+#include "shell/x11/x11_clipboard.h"
 #include "shell/x11/x11_idle_notifier.h"
 #include "shell/x11/x11_layer_surface.h"
 #include "shell/x11/x11_popup_surface.h"
@@ -27,6 +28,7 @@ X11ShellBackend::X11ShellBackend(WaylandConnection& wayland) : m_wayland(wayland
 
 X11ShellBackend::~X11ShellBackend() {
   m_toplevels.reset();
+  m_clipboard.reset();
   if (m_idleNotifier != nullptr) {
     m_wayland.extension<ShellGlobals>().setForeignIdleNotifier(nullptr);
     m_wayland.extension<ShellGlobals>().setForeignGammaControl(nullptr);
@@ -142,6 +144,15 @@ bool X11ShellBackend::setGamma(wl_output* output, const std::vector<std::uint16_
 void X11ShellBackend::restoreGamma(wl_output* output) {
   if (const std::optional<std::uint32_t> monitor = monitorFor(output); monitor.has_value()) {
     m_x11.restoreMonitorGamma(*monitor);
+  }
+}
+
+void X11ShellBackend::attachClipboard(ClipboardService& service) {
+  if (m_clipboard == nullptr) {
+    m_clipboard = std::make_unique<X11Clipboard>(m_x11);
+  }
+  if (!m_clipboard->attach(service)) {
+    kLog.warn("clipboard service could not bind to the X11 selection");
   }
 }
 
