@@ -1,112 +1,137 @@
-# Noctalia X11 port: Phase 3 (basic shell on X11)
+# Noctalia X11 port: Phase 3 (the shell on X11)
 
-Status (2026-12-07): **the shell runs on X11.** Bar, wallpaper, launcher, panels, OSD and toasts work under
-VXWM. Window tracking (active window, taskbar), popups and the lock screen do not exist on X11 yet (section 6).
-Commits: `24e641c`..`cb3d583` on branch `x11-port`.
+Status (2026-12-07): **the shell runs on X11 and covers most of what it does on Wayland.** Not available on X11:
+the lock screen and screen capture (section 6). Commits: `24e641c`..`c7fb9f7` on branch `x11-port`.
 
 ## 1. What runs on X11
 
 | Component | State | Notes |
 | --- | --- | --- |
-| Startup, services, config, theme | ✅ | the same `noctalia` binary; picks X11 when the session is not Wayland |
+| Startup, services, config, theme, IPC (`noctalia msg`), `noctalia dmenu` | ✅ | the same binary picks X11 when the session is not Wayland |
 | Wallpaper | ✅ | one Desktop-role window per monitor |
-| Bar | ✅ | managed dock with `_NET_WM_STRUT_PARTIAL`; widgets, hover, clicks, actions |
-| Workspaces widget | ✅ | VXWM per-monitor tags, or EWMH desktops on other WMs; switching works on the local VXWM build |
-| Panels: launcher, control center, setup wizard, ... | ✅ | override-redirect windows; Escape and outside clicks close them |
-| Launcher keyboard input | ✅ | keyboard grab while open (Exclusive) |
-| OSD | ✅ | tested with `noctalia msg brightness-osd 60` |
-| Notification toasts | ✅ | the notification daemon was already generic |
-| Dock, screen and hot corners, desktop widgets, plugin layers, window switcher, idle grace overlay | migrated, not tested live | on ShellLayerSurface like the rest |
-| Lock key state (caps/num/scroll) | ✅ | kernel LEDs as on Wayland; XKB as fallback |
+| Bar and widgets | ✅ | managed dock with `_NET_WM_STRUT_PARTIAL`; hover, clicks, actions |
+| Workspaces | ✅ | VXWM per-monitor tags (switching via `_VXWM_CMD`), or EWMH desktops on other WMs |
+| Active window, taskbar, dock items, window switcher | ✅ | EWMH client list; activate/close via `_VXWM_CMD` or EWMH |
+| Panels: launcher, control center, setup wizard, clipboard, ... | ✅ | override-redirect windows; Escape and outside clicks close them |
+| Popups: tooltips, context menus, dropdowns, tray menus | ✅ | positioned with xdg_positioner rules; grabbing popups take the keyboard |
+| OSD, notification toasts | ✅ | |
+| Desktop widgets | ✅ | stacked between the wallpaper and application windows |
+| Dock, screen and hot corners, plugin layers, idle grace overlay | migrated, not tested live | |
+| Idle behaviours (lock/screen-off/commands), live idle, plugin idle watches | ✅ | XSync IDLETIME alarms, event-driven; caffeine respected |
+| Night light | ✅ | RandR CRTC gamma; original ramps restored on exit |
+| Screen off/on (idle action, lock power-off path) | built, not tested live | DPMS |
+| Clipboard: copy/paste, history, keep content of closed apps | ✅ | CLIPBOARD selection with INCR; PRIMARY not handled |
+| Auto-paste after picking a clipboard/launcher entry | built, not tested live | XTEST Ctrl+V / Ctrl+Shift+V / Shift+Insert |
+| Keyboard layout name, layout/modifier change events, lock keys | ✅ / events not tested live | XKB |
+| Cursor shapes, hidden cursor | ✅ / hidden cursor not tested live | xcb-cursor |
 
 ## 2. Architecture
 
-The Phase 1 plan was to replace `wl_output*` with a new `OutputHandle` type across the shell. The code has about
-120 `outputs()` calls, 42 `findOutputByWl()` calls and dozens of seat queries spread over hundreds of files.
-Changing them all would make the fork hard to rebase (D6). Phase 3 instead plugs X11 in below those call sites.
+The Phase 1 plan was to replace `wl_output*` with a new `OutputHandle` type across the shell. Shell code makes
+about 120 `outputs()` calls and 42 `findOutputByWl()` calls, plus seat queries, in hundreds of files. Changing them
+all would make the fork hard to rebase (D6). Phase 3 instead plugs X11 in below those call sites, through small
+seams that each name the one thing a non-Wayland backend supplies.
 
 | # | Decision | Reason |
 | --- | --- | --- |
-| D9 | **Foreign display seam.** On X11 the `WaylandConnection` stays unconnected. `X11ShellBackend` implements a new `ForeignDisplaySource` and feeds the connection its outputs (`setForeignOutputs`), input events (`dispatchForeign*`) and seat state (last pointer surface, modifiers, keyboard layout, lock keys, cursor). The `wl_output*` / `wl_surface*` values involved are opaque identities: addresses of objects the X11 backend owns. | Shell code keeps its keys and queries unchanged. The identities never reach libwayland. Without a display every protocol global stays null, and the shell already checks for each one, because compositors differ in what they support. Only 14 direct `wl_surface_*`/`wl_output_*` calls exist in `src/` outside the protocol modules, all in components that need protocol objects anyway. |
-| D10 | **`ShellLayerSurface`** (`src/shell/surface`) is the layer-surface API shell code uses. `LayerSurface` implements it with one-line forwards to `Surface`; `X11LayerSurface` implements it with an `X11Surface`. Components create surfaces with `createShellLayerSurface()`. | The surface API used by components (about 38 methods) is small. The forwards keep Wayland on its exact code path. |
-| D11 | **Separate XCB connection.** The Xlib display is used only by EGL; everything else uses a separate `xcb_connect()` that only `X11Connection` reads. | With a shared socket, Xlib calls from the EGL driver, possibly from its own threads, could pull our events into XCB's queue without waking the main loop. This was not observed as a bug; it is defensive. |
-| D12 | **Outside clicks instead of a click shield.** While a keyboard-interactive surface (a panel) exists, the backend watches XInput2 raw button presses. A press outside every shell window calls back into `Application`, which closes the open panel. Desktop-role windows (wallpaper) count as outside. | The Wayland click shield draws with an shm buffer and layer-shell. On X11 the raw events see clicks on other applications directly. Difference: the click also reaches the window that was clicked. |
-| D13 | **Workspaces from root properties** (`X11WorkspaceBackend`), installed into `WaylandWorkspaces` as a foreign backend. VXWM builds with `_VXWM_MON_<x>_<y>` get per-monitor tags and switch through `_VXWM_CMD`; other EWMH WMs get global desktops. | Event-driven via PropertyNotify. Notifies only on real changes, because VXWM rewrites its properties about twice a second. |
+| D9 | **Foreign display seam.** On X11 the `WaylandConnection` stays unconnected. `X11ShellBackend` implements `ForeignDisplaySource` and feeds the connection its outputs, input events and seat state. The `wl_output*` / `wl_surface*` values involved are opaque identities: addresses of objects the X11 backend owns. | Shell code keeps its keys and queries. Without a display every protocol global stays null; shell code already checks for each one, because compositors differ in what they support. |
+| D10 | **`ShellLayerSurface`**: the layer-surface API components use. `LayerSurface` implements it with one-line forwards; `X11LayerSurface` implements it on `X11Surface`. Created with `createShellLayerSurface()`. | Small API (about 38 methods); the forwards keep Wayland on its exact path. |
+| D11 | **Separate XCB connection.** The Xlib display is used only by EGL; everything else uses a connection only `X11Connection` reads. | Defensive: Xlib calls from the EGL driver's threads could otherwise pull events into XCB's queue unseen. |
+| D12 | **Outside clicks instead of a click shield.** While a panel or grabbing popup exists, the backend watches XInput2 raw button presses. A press outside every popup dismisses grabbing popups; a press outside every shell window closes the panel. Desktop-role windows count as outside. | The Wayland shield draws with shm and layer-shell. Difference: on X11 the click also reaches the window clicked. |
+| D13 | **Workspaces from root properties** (`X11WorkspaceBackend`), installed into `WaylandWorkspaces` as a foreign backend. | Event-driven; notifies only on real changes (VXWM rewrites its properties about twice a second). |
+| D14 | **`PopupWindow`** (lib/wayland/popup_window.h): the popup API owners use. `PopupSurface` forwards; `X11PopupSurface` positions an override-redirect window itself. Layer parents are recovered from `LayerShell::popupAttach()`, now a named function object readable with `std::function::target<>()`. | Owners (tooltips, menus, dropdowns, tray, dock) need no X11 code. |
+| D15 | **Foreign toplevel source**: `WaylandToplevels` accepts toplevels without protocol proxies plus an action sink. `X11Toplevels` fills it from EWMH. | All toplevel consumers (taskbar, active window, switcher, dock, launcher) work unchanged. |
+| D16 | **Small service seams** in the Wayland extensions that own a feature: `ShellGlobals` (idle notifications, gamma), `OutputPowerGlobals` (DPMS), `VirtualKeyboardService` (XTEST), `ClipboardService`'s existing `DataControlOps` table (selections). | Each seam is a few lines in shell code; the X11 side lives in `lib/x11` and `src/shell/x11`. |
 
-Backend selection (`Application`): `NOCTALIA_BACKEND=x11|wayland` forces one. Otherwise X11 is used when
-`XDG_SESSION_TYPE=x11`, or when `WAYLAND_DISPLAY` is unset and `DISPLAY` is set. The main loop skips its Wayland
-steps when no compositor is connected; the X11 connection is a normal poll source.
+Backend selection: `NOCTALIA_BACKEND=x11|wayland` forces one. Otherwise X11 is used when `XDG_SESSION_TYPE=x11`,
+or when `WAYLAND_DISPLAY` is unset and `DISPLAY` is set. IPC, lock and dmenu socket names derive from the session:
+`WAYLAND_DISPLAY`, else `x11-<n>` from `DISPLAY`.
 
 ### Layers on X11
 
 | Layer-shell | X11 role | Window |
 | --- | --- | --- |
-| Background, Bottom | Desktop | override-redirect, `_NET_WM_STATE_BELOW` |
+| Background | Desktop | override-redirect, `_NET_WM_STATE_BELOW`, bottom of the stack |
+| Bottom | Desktop | the same, stacked directly above the wallpaper of its monitor |
 | Top with exclusive zone | Dock | managed, `_NET_WM_WINDOW_TYPE_DOCK` + strut (VXWM shows docks without tiling them) |
 | Top without, Overlay | Overlay | override-redirect, `_NET_WM_STATE_ABOVE` |
+| popups | Popup | override-redirect, positioned by the backend |
 
-The role is fixed when the window is created. Later `setLayer()` calls switch only between override-redirect roles.
+## 3. Building and running
 
-## 3. Running it
+X11 dependencies (Gentoo): `x11-libs/libX11`, `x11-libs/libxcb` (provides xcb-randr, -xinput, -xfixes,
+-composite, -shape, -xkb, -sync, -dpms, -xtest), `x11-libs/xcb-util-wm`, `x11-libs/xcb-util-cursor`,
+`x11-libs/libxkbcommon` with `X`. Configure with `meson setup build -Dx11=enabled`; the default `auto` builds the
+backend when all dependencies are found. Build steps and the private dependency prefix are described in PHASE2.md.
 
 ```sh
-export LD_LIBRARY_PATH=$HOME/src/noctalia-x11-deps/prefix/lib   # only with the private dependency prefix
-NOCTALIA_BACKEND=x11 ~/src/noctalia-shell/build/noctalia
+NOCTALIA_BACKEND=x11 noctalia            # or just `noctalia` in an X11 session
 ```
 
-Running it next to another shell (DSS on the test machine) causes conflicts. That shell owns
-`org.freedesktop.Notifications` and `org.kde.StatusNotifierWatcher` on the session bus, and its bar overlaps
-Noctalia's. For the tests in section 4, Noctalia ran with:
+Running next to another shell (DSS on the test machine) conflicts: it owns `org.freedesktop.Notifications` and
+`org.kde.StatusNotifierWatcher` on the session bus, and its bar overlaps Noctalia's.
 
-- a private D-Bus session (`dbus-run-session --config-file=` a config without service directories, so nothing
-  such as gnome-keyring or dconf gets activated);
-- config, state, cache and data directories in a scratch folder;
-- SIGINT sent to Noctalia itself, followed by a check that it exits.
+How the tests ran:
+- a private D-Bus session from a config without service directories (otherwise gnome-keyring opens password
+  prompts on screen);
+- config, state, cache and data in a scratch folder (`[audio] enable_sounds = false`, setup marker present);
+- the real `XDG_RUNTIME_DIR`, so PipeWire is visible;
+- SIGINT sent to Noctalia itself, and its exit code checked.
 
-`timeout` around `dbus-run-session` does **not** forward the signal: the first test runs left a stray instance
-running, which made every later start fail with "noctalia is already running".
+`timeout` around `dbus-run-session` doesn't forward signals. Window captures use `import -silent -window`:
+without `-silent`, ImageMagick rings the X bell, which PipeWire's x11-bell module plays as a sound.
 
 ## 4. Test results
 
 Test machine as in PHASE2.md: VXWM + picom on NVIDIA, HDMI-1 1920x1080 at 240 Hz (primary), HDMI-0 1080x1920 at
-60 Hz. Unit tests: 214/214 (the known timing flake `template_hook_async` failed once under 8 parallel processes and
-passed 3/3 alone).
+60 Hz. Unit tests: 214/214 after every change. `template_hook_async` is a known timing flake under parallel load;
+it failed once and passed alone.
 
 | Check | Result |
 | --- | --- |
-| Shell starts on X11, wallpaper and bar on both monitors | ✅ window captures (`import -window`) show the default bar with clock, media, notifications, clipboard, network, volume |
-| Bar input | ✅ XInput2 enter/motion/button events reach the bar; a click on the clock runs `panel-toggle control-center calendar` |
-| Workspaces | ✅ tags 1-7 on both bars with the right one active; clicking 2 on the landscape bar switched that monitor to tag 2 (`_VXWM_MON_1080_420` selected mask 1 → 2) |
-| Launcher | ✅ opens from the bar, shows apps with icons, typing "term" filters the list, Escape closes it, a click on another window closes it |
-| Control center | ✅ opens attached below the bar (calendar tab) |
-| Setup wizard (first run) | ✅ renders and works as a panel |
-| OSD, toast | ✅ `noctalia msg brightness-osd 60`; `notify-send` → toast |
-| Clean shutdown | ✅ exits 0.25 s after SIGINT |
+| Shell starts, wallpaper and bar on both monitors | ✅ window captures show the bar with its widgets |
+| Clean shutdown | ✅ exit code 0, 0.25-0.5 s after SIGINT. Until `e6696f9` every X11 run segfaulted at shutdown (Wayland calls with a null display after the main loop, then an abort destroying foreign outputs); the earlier "clean shutdown" result in this document was wrong because the harness did not check exit codes. |
+| Bar input | ✅ XInput2 events reach the bar; a click on the clock runs its panel action |
+| Workspaces | ✅ tags 1-7 on both bars; clicking 2 switched the landscape monitor to tag 2 |
+| Active window, taskbar | ✅ title and icon of the focused window (zen); taskbar per monitor; clicking kitty in the taskbar activated it |
+| Launcher | ✅ apps with icons, typing filters, Escape and outside click close it |
+| Control center, setup wizard | ✅ control center attached below the bar; wizard renders and works |
+| Tooltips | ✅ network and volume tooltips below the bar; retarget between widgets; hide on leave |
+| Dropdown popup | ✅ the wizard's Mode dropdown opens under its field, takes the keyboard, closes on Escape |
+| OSD, toast | ✅ `noctalia msg brightness-osd 60`; `notify-send` toast |
+| Desktop widget | ✅ clock widget stacked between wallpaper and application windows |
+| Idle | ✅ a 4 s command behaviour fired 4.0 s after its notification was created and resumed on the next pointer motion |
+| Night light | ✅ forced on: CRTC ramps warmed (at 3/4: r 49199, g 39709, b 32043); restored to neutral after exit |
+| Clipboard | ✅ text in both directions (xclip); 400 KB in via INCR (exact); 1.3 MB in via INCR, adopted when xclip exited and served back via INCR (exact) |
+| IPC / dmenu | ✅ `noctalia msg` against `noctalia-x11-0.sock`; dmenu socket listening |
+| Not tested live | dock, corners, plugin layers, window switcher, idle grace overlay, DPMS, XTEST paste, layout/modifier events, hidden cursor, multi-layout keyboards, RandR hotplug, UI scale ≠ 1 |
 
 ## 5. Measurements (full shell, idle, 30 s without input)
 
 | | |
 | --- | --- |
-| CPU | 30 ms in 30 s (0.1 % of one core); Noctalia's idle profiler reports 10 ms per 10 s |
-| Main loop wakeups | about 5 per second, all from `LockKeysPollSource`, which reads the keyboard LEDs every 200 ms whenever the lock-key OSD or widget is enabled (the default). This is upstream behaviour, identical on Wayland. |
-| Memory | RSS 263 MB, PSS 216 MB, private dirty 122 MB, 25 threads |
+| CPU | 20 ms in 30 s (0.07 % of one core); the idle profiler reports 8 ms per 10 s |
+| Main loop wakeups | about 5 per second, from `LockKeysPollSource` (keyboard LEDs every 200 ms when the lock-key OSD or widget is enabled, the default; upstream behaviour, identical on Wayland) |
+| Memory | RSS 261 MB, PSS 198 MB, private dirty 121 MB, 25 threads |
 
-The memory figure covers the whole shell (D-Bus services, plugin runtime, icon and font caches, the launcher's
-app index), not just the X11 backend. The probe alone was 93 MB. About 20 MB of it is Mesa's EGL driver, which
-glvnd loads next to NVIDIA's (see PHASE2.md, section 5).
+The figures cover the whole shell (D-Bus services, plugin runtime, icon and font caches, the launcher's app index).
+About 20 MB of RSS is Mesa's EGL driver, which glvnd loads next to NVIDIA's (PHASE2.md, section 5).
 
-## 6. Not on X11 yet
+## 6. Not on X11, and why
 
-| Area | Why | Plan |
+| Area | Why | What to use instead / how it could be done |
 | --- | --- | --- |
-| Window tracking: active window title, taskbar, dock running apps, window switcher, launcher window search | the toplevel model is keyed on Wayland foreign-toplevel handles that actions pass to protocol calls | an EWMH toplevel source behind `ForeignToplevels` (`_NET_CLIENT_LIST`, `_NET_ACTIVE_WINDOW`, `_NET_WM_NAME`, `WM_CLASS`, `_NET_WM_ICON`), activation/close via `_VXWM_CMD` or EWMH (Phase 5) |
-| Popups: tooltips, context menus, tray menus, select dropdowns | built on `xdg_popup` | override-redirect popup windows (`X11SurfaceRole::Popup` exists) |
-| Lock screen | `ext-session-lock-v1` | separate locker process with grabs (REPORT.md, section 7) |
-| Idle behaviours | `ext-idle-notify` ("idle behaviors not registered") | XSync IDLETIME or MIT-SCREEN-SAVER |
-| Clipboard history, auto-paste | data-control, virtual keyboard | XFixes selection watch, XTEST |
-| Screenshots, color picker, annotation, overview capture | screencopy; these overlays still use the Wayland LayerSurface | MIT-SHM / Composite capture |
-| Night light, output power | gamma control, output power protocols | RandR gamma, DPMS |
-| `noctalia dmenu` | refuses without `WAYLAND_DISPLAY` | relax the check on X11 |
-| Keyboard layout change notifications | X11Connection has no layout-change callback yet (the layout name is read correctly) | XKB state notify → `dispatchForeignKeyboardLayoutChange()` |
-| Hiding the cursor, blur regions | no X11 equivalent wired | blank cursor; picom rules handle blur |
-| Desktop widgets above the wallpaper | Background and Bottom layers both map to Desktop (stack-below) | stack Bottom-layer windows above the wallpaper |
+| **Lock screen** | `ext-session-lock-v1` guarantees that the session stays locked if the locker dies, and that nothing can draw above it. X11 has nothing comparable: a crashed locker unlocks the session, grabs fail while another client holds one, and any override-redirect window can cover the lock. A locker inside the shell process would make every shell crash an unlock. Locking on X11 fails safely ("session lock protocol unavailable"); it does not pretend to lock. | An X11 locker (the test machine has vxwm-lock), started by the idle action `command` or by the session menu's configurable commands. A proper port would be a separate small locker process using the existing `noctalia-pam-helper`. |
+| **Screenshots, color picker, annotation, overview capture** | On the test machine (picom, NVIDIA), reading the root window returns stale content for GL-rendered windows (`maim` showed a 12-minute-old frame); reading one window at a time works. A correct capture would have to assemble every window in stacking order (Composite pixmaps, shapes, ARGB). These overlays still use the Wayland LayerSurface. | `maim`/`scrot`/`flameshot` where they work; a per-window Composite capture as its own project. |
+| PRIMARY selection | not implemented (CLIPBOARD only) | the same code with the PRIMARY atom |
+| Keyboard layout cycling (`cycleKeyboardLayout`) | needs a compositor IPC backend; X11 would use XkbLockGroup | `setxkbmap` / WM key bindings |
+| Legacy XEmbed tray icons | Noctalia's tray is StatusNotifierItem (D-Bus), which works unchanged | XEmbed as an optional later item |
+| Output configuration (resolution, arrangement) | wlr-output-management | `xrandr` / arandr |
+| Fractional per-monitor scale | X11 has one scale (Xft.dpi or `NOCTALIA_X11_SCALE`) | per-monitor scale config, later |
+
+Known differences from Wayland:
+- A click that closes a panel or menu also reaches the window it lands on.
+- A crash leaves night-light gamma in place, because nothing restores the ramps.
+- Override-redirect surfaces (panels, OSDs, toasts, popups) are raised when they are shown. A window the WM raises
+  later can cover them, and there is no fullscreen awareness yet. Neither was seen in the tests, and neither was
+  tested specifically.
