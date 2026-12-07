@@ -149,6 +149,14 @@ public:
   [[nodiscard]] const X11SurfaceConfig& config() const noexcept { return m_config; }
   [[nodiscard]] bool overrideRedirect() const noexcept;
   [[nodiscard]] bool mapped() const noexcept { return m_mapped; }
+  // True when the root-coordinate point lies inside the window (its rectangle, not its input shape).
+  [[nodiscard]] bool containsRootPoint(std::int32_t x, std::int32_t y) const noexcept {
+    return m_window != XCB_WINDOW_NONE
+        && x >= m_geometry.x
+        && y >= m_geometry.y
+        && x < m_geometry.x + static_cast<std::int32_t>(m_geometry.width)
+        && y < m_geometry.y + static_cast<std::int32_t>(m_geometry.height);
+  }
   [[nodiscard]] std::uint64_t renderCount() const noexcept { return m_renderCount; }
 
   // X11WindowEventSink

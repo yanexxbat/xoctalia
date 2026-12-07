@@ -139,4 +139,5 @@ void X11LayerSurface::setExclusiveZone(std::int32_t exclusiveZone) {
 void X11LayerSurface::setKeyboardInteractivity(LayerShellKeyboard mode) {
   m_config.keyboard = mode;
   m_surface.setKeyboardInteractivity(keyboardFor(mode));
+  m_backend.refreshOutsideClickWatch();
 }

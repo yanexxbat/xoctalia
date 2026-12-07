@@ -1014,7 +1014,7 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
       .prewarmBlur = true,
   };
 
-  const auto configureSurfaceCallbacks = [this](Surface& surface) {
+  const auto configureSurfaceCallbacks = [this](ShellLayerSurface& surface) {
     surface.setRenderContext(m_renderContext);
     surface.setConfigureCallback([this](std::uint32_t /*width*/, std::uint32_t /*height*/) {
       if (m_surface != nullptr) {
@@ -1313,7 +1313,7 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
         .prewarmBlur = true,
     };
 
-    auto layerSurfaceUnique = std::make_unique<LayerSurface>(m_platform->wayland(), std::move(attachedConfig));
+    auto layerSurfaceUnique = createShellLayerSurface(m_platform->wayland(), std::move(attachedConfig));
     m_layerSurface = layerSurfaceUnique.get();
     m_surface = std::move(layerSurfaceUnique);
     configureSurfaceCallbacks(*m_surface);
@@ -1387,7 +1387,7 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
     }
   }
 
-  auto layerSurface = std::make_unique<LayerSurface>(m_platform->wayland(), std::move(surfaceConfig));
+  auto layerSurface = createShellLayerSurface(m_platform->wayland(), std::move(surfaceConfig));
   m_layerSurface = layerSurface.get();
   m_surface = std::move(layerSurface);
   m_panelInsetX = detachedShadowBleed.left;

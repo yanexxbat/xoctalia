@@ -63,6 +63,10 @@
 #include <string_view>
 #include <utility>
 
+#ifdef NOCTALIA_HAVE_X11
+#include "shell/x11/x11_shell_backend.h"
+#endif
+
 namespace {
   constexpr Logger kLog("app");
 
@@ -573,6 +577,16 @@ void Application::initInputDispatch() {
 void Application::initPanelManagerAndPanels() {
   // Panel manager must be before bar so widgets can access PanelManager::instance()
   m_panelManager.initialize(m_compositorPlatform, &m_configService, &m_renderContext);
+#ifdef NOCTALIA_HAVE_X11
+  if (m_x11Backend != nullptr) {
+    // X11 has no panel click shield: the backend reports clicks outside every shell window instead.
+    m_x11Backend->setOutsideClickCallback([this] {
+      if (m_panelManager.isOpen()) {
+        m_panelManager.closePanel();
+      }
+    });
+  }
+#endif
   m_panelManager.setOpenSettingsWindowCallback([this](std::string context) {
     m_settingsWindow.open(std::move(context));
   });

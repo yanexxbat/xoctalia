@@ -26,6 +26,7 @@ class Box;
 class IpcService;
 class FocusGrab;
 class LayerSurface;
+class ShellLayerSurface;
 class Node;
 class Panel;
 class RenderContext;
@@ -247,8 +248,9 @@ private:
   std::unique_ptr<FocusGrab> m_focusGrab;
   std::unordered_set<wl_surface*> m_focusGrabPopupSurfaces;
 
-  std::unique_ptr<Surface> m_surface;
-  LayerSurface* m_layerSurface = nullptr;
+  // The same object: m_layerSurface is kept so the call sites read as they do upstream.
+  std::unique_ptr<ShellLayerSurface> m_surface;
+  ShellLayerSurface* m_layerSurface = nullptr;
   LayerShellLayer m_panelLayer = LayerShellLayer::Top;
   // m_sceneRoot must be destroyed before m_animations — ~Node() calls cancelForOwner().
   // Also m_panels (which own their own Nodes parented under m_sceneRoot) must be destroyed

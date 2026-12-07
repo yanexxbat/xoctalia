@@ -20,6 +20,9 @@ namespace {
 X11ShellBackend::X11ShellBackend(WaylandConnection& wayland) : m_wayland(wayland) {}
 
 X11ShellBackend::~X11ShellBackend() {
+  if (m_outsideClickListener != 0) {
+    m_x11.removeGlobalButtonListener(m_outsideClickListener);
+  }
   if (m_installed) {
     setForeignLayerSurfaceFactory({});
     m_wayland.setForeignDisplaySource(nullptr);
@@ -99,10 +102,36 @@ std::unique_ptr<ShellLayerSurface> X11ShellBackend::createLayerSurface(LayerSurf
   return std::make_unique<X11LayerSurface>(*this, std::move(config));
 }
 
-void X11ShellBackend::registerSurface(X11LayerSurface& surface) { m_surfaces.push_back(&surface); }
+void X11ShellBackend::registerSurface(X11LayerSurface& surface) {
+  m_surfaces.push_back(&surface);
+  refreshOutsideClickWatch();
+}
+
+void X11ShellBackend::refreshOutsideClickWatch() {
+  const bool wanted = std::ranges::any_of(m_surfaces, [](X11LayerSurface* surface) {
+    return surface->keyboardInteractivity() != LayerShellKeyboard::None;
+  });
+  if (wanted && m_outsideClickListener == 0 && m_x11.globalButtonEventsAvailable()) {
+    m_outsideClickListener = m_x11.addGlobalButtonListener([this](std::int32_t x, std::int32_t y) {
+      // Desktop-role surfaces (wallpaper, desktop widgets) sit below everything, like the area a Wayland click
+      // shield covers: a click there is an outside click.
+      const bool onShellWindow = std::ranges::any_of(m_surfaces, [x, y](X11LayerSurface* surface) {
+        const X11Surface& window = surface->x11Surface();
+        return window.config().role != X11SurfaceRole::Desktop && window.mapped() && window.containsRootPoint(x, y);
+      });
+      if (!onShellWindow && m_outsideClickCallback) {
+        m_outsideClickCallback();
+      }
+    });
+  } else if (!wanted && m_outsideClickListener != 0) {
+    m_x11.removeGlobalButtonListener(m_outsideClickListener);
+    m_outsideClickListener = 0;
+  }
+}
 
 void X11ShellBackend::unregisterSurface(X11LayerSurface& surface) {
   std::erase(m_surfaces, &surface);
+  refreshOutsideClickWatch();
   wl_surface* identity = surface.wlSurface();
   m_wayland.unregisterSurface(identity);
   if (m_pointerSurface == identity) {

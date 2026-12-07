@@ -5,6 +5,7 @@
 #include "x11/x11_connection.h"
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -38,6 +39,13 @@ public:
   [[nodiscard]] std::optional<std::uint32_t> monitorFor(wl_output* output) const;
 
   std::unique_ptr<ShellLayerSurface> createLayerSurface(LayerSurfaceConfig config);
+
+  // Called for a button press outside every shell window while a keyboard-interactive surface (a panel) exists.
+  // Wayland panels learn about such clicks through a fullscreen click shield; on X11 the press is seen through
+  // XInput2 raw events and also reaches the window that was clicked.
+  void setOutsideClickCallback(std::function<void()> callback) { m_outsideClickCallback = std::move(callback); }
+  // Re-evaluates whether outside clicks need watching (surfaces added/removed, keyboard mode changed).
+  void refreshOutsideClickWatch();
 
   // Called by X11LayerSurface.
   void registerSurface(X11LayerSurface& surface);
@@ -81,4 +89,6 @@ private:
   double m_pointerY = 0.0;
   std::uint32_t m_serial = 0;
   bool m_installed = false;
+  std::function<void()> m_outsideClickCallback;
+  std::uint64_t m_outsideClickListener = 0;
 };
