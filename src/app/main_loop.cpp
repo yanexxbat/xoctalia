@@ -340,8 +340,11 @@ void MainLoop::run() {
       logSlowMainLoopOperation(ms, "deferred callbacks took {:.1F}ms (count={})", ms, count);
     }
 
+    // Without a compositor (X11 backend) the shell's display events arrive through a poll source instead; the Wayland
+    // fd slot stays in pollFds as -1, which poll() ignores, so source indices don't shift.
+    const bool wayland = m_wayland.isConnected();
     opStart = std::chrono::steady_clock::now();
-    while (wl_display_prepare_read(m_wayland.display()) != 0) {
+    while (wayland && wl_display_prepare_read(m_wayland.display()) != 0) {
       opStart = std::chrono::steady_clock::now();
       if (dispatchPendingGuarded(m_wayland.display()) < 0) {
         const int dispatchErrno = errno;
@@ -362,9 +365,12 @@ void MainLoop::run() {
     short waylandPollEvents = POLLIN;
     int flushRet = 0;
     opStart = std::chrono::steady_clock::now();
-    do {
+    while (wayland) {
       flushRet = wl_display_flush(m_wayland.display());
-    } while (flushRet < 0 && errno == EINTR);
+      if (flushRet >= 0 || errno != EINTR) {
+        break;
+      }
+    }
     float ms = elapsedSince(opStart);
     if (idleProfileEnabled()) {
       auto& profile = idleProfile();
@@ -394,7 +400,9 @@ void MainLoop::run() {
     opStart = std::chrono::steady_clock::now();
     const std::vector<PollSource*> sources = m_sourcesProvider ? m_sourcesProvider() : std::vector<PollSource*>{};
     std::vector<pollfd> pollFds;
-    pollFds.push_back({.fd = wl_display_get_fd(m_wayland.display()), .events = waylandPollEvents, .revents = 0});
+    pollFds.push_back(
+        {.fd = wayland ? wl_display_get_fd(m_wayland.display()) : -1, .events = waylandPollEvents, .revents = 0}
+    );
 
     int pollTimeout = -1;
     std::vector<std::size_t> sourceStartIndices;
@@ -529,7 +537,9 @@ void MainLoop::run() {
       }
     }
     if (pollResult < 0) {
-      wl_display_cancel_read(m_wayland.display());
+      if (wayland) {
+        wl_display_cancel_read(m_wayland.display());
+      }
       if (errno == EINTR) {
         continue;
       }
@@ -579,12 +589,12 @@ void MainLoop::run() {
         profile.waylandReadMs += ms;
       }
       logSlowMainLoopOperation(ms, "wl_display_read_events took {:.1F}ms", ms);
-    } else {
+    } else if (wayland) {
       wl_display_cancel_read(m_wayland.display());
     }
 
     opStart = std::chrono::steady_clock::now();
-    if (dispatchPendingGuarded(m_wayland.display()) < 0) {
+    if (wayland && dispatchPendingGuarded(m_wayland.display()) < 0) {
       const int dispatchErrno = errno;
       if (handleWaylandDisconnect(m_wayland, "failed to dispatch pending Wayland events after poll", dispatchErrno)) {
         return;

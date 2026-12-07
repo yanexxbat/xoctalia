@@ -12,8 +12,17 @@
 #include "pipewire/wireplumber_mixer.h"
 #include "system/brightness_poll_source.h"
 
+#ifdef NOCTALIA_HAVE_X11
+#include "shell/x11/x11_shell_backend.h"
+#endif
+
 std::vector<PollSource*> Application::currentPollSources() {
   std::vector<PollSource*> sources;
+#ifdef NOCTALIA_HAVE_X11
+  if (m_x11Backend != nullptr) {
+    sources.push_back(&m_x11Backend->pollSource());
+  }
+#endif
   if (m_busPollSource != nullptr) {
     sources.push_back(m_busPollSource.get());
   }

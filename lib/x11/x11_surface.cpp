@@ -181,6 +181,9 @@ bool X11Surface::initialize(std::uint32_t monitorId) {
 
   m_running = true;
   updateLogicalSize(m_geometry.width, m_geometry.height);
+  // Like the Wayland Surface: the render target exists before the first configure, so layout code run from the
+  // configure callback can measure text with the target's renderer.
+  (void)ensureRenderTarget();
   if (m_configureCallback) {
     m_configureCallback(m_width, m_height);
   }
@@ -697,6 +700,7 @@ void X11Surface::setRenderContext(RenderContext* context) {
   m_renderContext = context;
   m_renderTarget.destroy();
   if (m_running) {
+    (void)ensureRenderTarget();
     requestUpdate();
   }
 }

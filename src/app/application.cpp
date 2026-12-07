@@ -61,6 +61,10 @@
 #include "system/keyboard_backlight_service.h"
 #include "system/system_monitor_service.h"
 
+#ifdef NOCTALIA_HAVE_X11
+#include "shell/x11/x11_shell_backend.h"
+#endif
+
 #include <chrono>
 #include <cstring>
 #include <malloc.h>
@@ -75,6 +79,14 @@
 #endif
 
 std::atomic<bool> Application::s_shutdownRequested{false};
+
+void X11ShellBackendDeleter::operator()(X11ShellBackend* backend) const noexcept {
+#ifdef NOCTALIA_HAVE_X11
+  delete backend;
+#else
+  (void)backend;
+#endif
+}
 
 namespace {
   constexpr Logger kLog("app");

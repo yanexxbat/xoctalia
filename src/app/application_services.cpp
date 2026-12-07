@@ -91,6 +91,7 @@
 #include <cmath>
 #include <csignal>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <limits>
 #include <optional>
@@ -98,6 +99,10 @@
 #include <string_view>
 #include <unordered_map>
 #include <utility>
+
+#ifdef NOCTALIA_HAVE_X11
+#include "shell/x11/x11_shell_backend.h"
+#endif
 
 namespace {
   constexpr Logger kLog("app");
@@ -108,6 +113,32 @@ namespace {
   constexpr auto kTemplateHoldPoll = std::chrono::milliseconds(100);
   // Bounds the hold so a stream of redirected transitions cannot starve template application.
   constexpr auto kTemplateHoldLimit = std::chrono::seconds(10);
+
+  // NOCTALIA_BACKEND=wayland|x11 forces a backend. Otherwise X11 is used only when the session is not Wayland:
+  // XDG_SESSION_TYPE says x11, or there is no WAYLAND_DISPLAY while DISPLAY is set.
+  bool shouldUseX11Backend() {
+    auto env = [](const char* name) {
+      const char* value = std::getenv(name);
+      return value != nullptr ? std::string_view(value) : std::string_view{};
+    };
+    if (const std::string_view forced = env("NOCTALIA_BACKEND"); !forced.empty()) {
+      if (forced == "x11") {
+        return true;
+      }
+      if (forced == "wayland") {
+        return false;
+      }
+      kLog.warn("ignoring NOCTALIA_BACKEND=\"{}\" (expected wayland or x11)", forced);
+    }
+    const std::string_view sessionType = env("XDG_SESSION_TYPE");
+    if (sessionType == "x11") {
+      return true;
+    }
+    if (sessionType == "wayland") {
+      return false;
+    }
+    return env("WAYLAND_DISPLAY").empty() && !env("DISPLAY").empty();
+  }
 
   void signal_handler(int signum) {
     if (signum == SIGTERM || signum == SIGINT) {
@@ -861,7 +892,19 @@ void Application::initStyleThemeAndWayland() {
   m_wayland.extension<ClipboardGlobals>();
   m_wayland.extension<OutputManagementGlobals>();
   m_wayland.extension<OutputPowerGlobals>();
-  if (!m_wayland.connect()) {
+  if (shouldUseX11Backend()) {
+#ifdef NOCTALIA_HAVE_X11
+    // The WaylandConnection stays unconnected; the X11 backend feeds it outputs and input (ForeignDisplaySource).
+    m_x11Backend.reset(new X11ShellBackend(m_wayland));
+    std::string error;
+    if (!m_x11Backend->connect(error)) {
+      throw std::runtime_error("failed to connect to X display: " + error);
+    }
+    kLog.info("display backend: X11 (wm \"{}\")", m_x11Backend->connection().windowManagerName());
+#else
+    throw std::runtime_error("no Wayland session, and this build has no X11 backend (meson -Dx11=enabled)");
+#endif
+  } else if (!m_wayland.connect()) {
     throw std::runtime_error("failed to connect to Wayland display");
   }
   {
@@ -891,7 +934,18 @@ void Application::initStyleThemeAndWayland() {
   if (m_configService.config().shell.disableMipmaps) {
     TextureManager::setGlobalMipmapsEnabled(false);
   }
-  m_glShared.initialize(m_wayland.display(), m_configService.config().shell.sharedGlContext);
+#ifdef NOCTALIA_HAVE_X11
+  if (m_x11Backend != nullptr) {
+    m_glShared.initialize(
+        m_x11Backend->connection().nativeDisplayHandle(), m_configService.config().shell.sharedGlContext
+    );
+    // Windows must use the visual of the chosen EGLConfig (32-bit ARGB for translucency).
+    m_x11Backend->connection().setRenderVisual(m_glShared.nativeVisualId());
+  } else
+#endif
+  {
+    m_glShared.initialize(m_wayland.display(), m_configService.config().shell.sharedGlContext);
+  }
   auto* sharedGlPtr = m_glShared.hasSharedContext() ? &m_glShared : nullptr;
   m_sharedTextureCache.initialize(sharedGlPtr);
   m_asyncTextureCache.initialize(sharedGlPtr);

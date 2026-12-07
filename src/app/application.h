@@ -156,6 +156,12 @@ struct BluetoothState;
 struct NetworkState;
 struct PowerProfilesState;
 
+class X11ShellBackend;
+// Lets the header hold the X11 backend without its definition (and without lib/x11 in builds that have no X11).
+struct X11ShellBackendDeleter {
+  void operator()(X11ShellBackend* backend) const noexcept;
+};
+
 class Application {
 public:
   Application();
@@ -260,6 +266,9 @@ private:
   std::vector<PollSource*> buildPollSources();
 
   WaylandConnection m_wayland;
+  // Set when the shell runs on an X server (no Wayland compositor); see X11ShellBackend. Declared right after
+  // m_wayland so it outlives every surface and the GL context.
+  std::unique_ptr<X11ShellBackend, X11ShellBackendDeleter> m_x11Backend;
   WorkspaceAlertService m_workspaceAlertService;
   CompositorPlatform m_compositorPlatform{m_wayland};
   security::SecretStore m_secretStore;
