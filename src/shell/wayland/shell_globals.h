@@ -2,7 +2,9 @@
 
 #include "wayland/wayland_extension.h"
 
+#include <cstdint>
 #include <functional>
+#include <vector>
 
 class WaylandConnection;
 struct ext_idle_notification_v1;
@@ -11,6 +13,7 @@ struct ext_session_lock_manager_v1;
 struct zwlr_gamma_control_manager_v1;
 struct zwp_idle_inhibit_manager_v1;
 struct ext_idle_notification_v1_listener;
+struct wl_output;
 
 // Idle notifications from a backend that is not a Wayland compositor (X11). The ext_idle_notification_v1* values it
 // hands out are opaque identities; it calls the listener's idled/resumed functions like the protocol would.
@@ -25,6 +28,16 @@ public:
   virtual void destroyNotification(ext_idle_notification_v1* notification) = 0;
 };
 
+// Gamma ramps from a backend that is not a Wayland compositor (X11 RandR). Ramps are planar: red, green, blue, each
+// gammaSize() entries. restore() puts back the ramps from before the first setGamma().
+class ForeignGammaControl {
+public:
+  virtual ~ForeignGammaControl() = default;
+  [[nodiscard]] virtual std::uint32_t gammaSize(wl_output* output) = 0; // 0: not supported for this output
+  virtual bool setGamma(wl_output* output, const std::vector<std::uint16_t>& planarRamp) = 0;
+  virtual void restoreGamma(wl_output* output) = 0;
+};
+
 // Managers for shell services: session lock, idle notify and inhibit, and gamma control.
 class ShellGlobals final : public WaylandExtension {
 public:
@@ -37,6 +50,9 @@ public:
 
   ext_session_lock_manager_v1* sessionLockManager() const noexcept { return m_sessionLockManager; }
   zwlr_gamma_control_manager_v1* gammaControlManager() const noexcept { return m_gammaControlManager; }
+  bool hasGammaControl() const noexcept { return m_gammaControlManager != nullptr || m_foreignGamma != nullptr; }
+  ForeignGammaControl* foreignGammaControl() const noexcept { return m_foreignGamma; }
+  void setForeignGammaControl(ForeignGammaControl* control) noexcept { m_foreignGamma = control; }
   zwp_idle_inhibit_manager_v1* idleInhibitManager() const noexcept { return m_idleInhibitManager; }
   bool hasIdleNotifier() const noexcept { return m_idleNotifier != nullptr || m_foreignIdleNotifier != nullptr; }
   // A notifier plus what it needs to create notifications (a seat on Wayland).
@@ -66,4 +82,5 @@ private:
   zwlr_gamma_control_manager_v1* m_gammaControlManager = nullptr;
   ChangeCallback m_idleCapabilitiesReadyCallback;
   ForeignIdleNotifier* m_foreignIdleNotifier = nullptr;
+  ForeignGammaControl* m_foreignGamma = nullptr;
 };

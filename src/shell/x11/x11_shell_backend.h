@@ -1,6 +1,7 @@
 #pragma once
 
 #include "shell/surface/shell_layer_surface.h"
+#include "shell/wayland/shell_globals.h"
 #include "wayland/popup_window.h"
 #include "wayland/wayland_connection.h"
 #include "x11/x11_connection.h"
@@ -28,7 +29,7 @@ struct PointerEvent;
 // WaylandConnection (ForeignDisplaySource): RandR monitors become WaylandOutput records, X11 windows become
 // ShellLayerSurfaces, and their input reaches the shell's existing pointer and keyboard callbacks. The wl_output* and
 // wl_surface* values handed out are opaque identities (addresses of objects owned here), never Wayland objects.
-class X11ShellBackend final : public ForeignDisplaySource {
+class X11ShellBackend final : public ForeignDisplaySource, public ForeignGammaControl {
 public:
   explicit X11ShellBackend(WaylandConnection& wayland);
   ~X11ShellBackend() override;
@@ -91,6 +92,11 @@ public:
   [[nodiscard]] double userIdleSeconds() const noexcept override { return 0.0; }
   void setCursorShape(std::uint32_t serial, std::uint32_t shape) override;
   void hideCursor(std::uint32_t serial) override;
+
+  // ForeignGammaControl (night light through RandR)
+  [[nodiscard]] std::uint32_t gammaSize(wl_output* output) override;
+  bool setGamma(wl_output* output, const std::vector<std::uint16_t>& planarRamp) override;
+  void restoreGamma(wl_output* output) override;
 
 private:
   struct OutputIdentity {

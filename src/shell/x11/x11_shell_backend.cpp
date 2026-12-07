@@ -28,6 +28,7 @@ X11ShellBackend::~X11ShellBackend() {
   m_toplevels.reset();
   if (m_idleNotifier != nullptr) {
     m_wayland.extension<ShellGlobals>().setForeignIdleNotifier(nullptr);
+    m_wayland.extension<ShellGlobals>().setForeignGammaControl(nullptr);
     m_idleNotifier.reset();
   }
   if (m_outsideClickListener != 0) {
@@ -49,6 +50,7 @@ bool X11ShellBackend::connect(std::string& error) {
   setForeignPopupWindowFactory([this] { return createPopupWindow(); });
   m_idleNotifier = std::make_unique<X11IdleNotifier>(m_x11);
   m_wayland.extension<ShellGlobals>().setForeignIdleNotifier(m_idleNotifier.get());
+  m_wayland.extension<ShellGlobals>().setForeignGammaControl(this);
   m_installed = true;
   m_x11.setKeyboardStateCallback([this](bool layoutChanged, bool modifiersChanged) {
     if (modifiersChanged) {
@@ -122,6 +124,22 @@ void X11ShellBackend::publishOutputs() {
 
 std::unique_ptr<ShellLayerSurface> X11ShellBackend::createLayerSurface(LayerSurfaceConfig config) {
   return std::make_unique<X11LayerSurface>(*this, std::move(config));
+}
+
+std::uint32_t X11ShellBackend::gammaSize(wl_output* output) {
+  const std::optional<std::uint32_t> monitor = monitorFor(output);
+  return monitor.has_value() ? m_x11.monitorGammaSize(*monitor) : 0;
+}
+
+bool X11ShellBackend::setGamma(wl_output* output, const std::vector<std::uint16_t>& planarRamp) {
+  const std::optional<std::uint32_t> monitor = monitorFor(output);
+  return monitor.has_value() && m_x11.setMonitorGamma(*monitor, planarRamp);
+}
+
+void X11ShellBackend::restoreGamma(wl_output* output) {
+  if (const std::optional<std::uint32_t> monitor = monitorFor(output); monitor.has_value()) {
+    m_x11.restoreMonitorGamma(*monitor);
+  }
 }
 
 void X11ShellBackend::setIdleInhibited(bool inhibited) {

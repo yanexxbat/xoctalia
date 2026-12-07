@@ -1362,7 +1362,10 @@ void WaylandConnection::cleanup() {
       if (m_outputRemovedCallback) {
         m_outputRemovedCallback(output.output);
       }
-      wl_output_destroy(output.output);
+      // Without a display the outputs came from a ForeignDisplaySource: identities, not proxies.
+      if (m_display != nullptr) {
+        wl_output_destroy(output.output);
+      }
       output.output = nullptr;
     }
   }

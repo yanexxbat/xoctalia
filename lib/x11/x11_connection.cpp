@@ -813,6 +813,90 @@ void X11Connection::handleSyncAlarm(const xcb_generic_event_t* event) {
   }
 }
 
+std::vector<std::uint32_t> X11Connection::crtcsOfMonitor(std::uint32_t monitorId) {
+  std::vector<std::uint32_t> crtcs;
+  const X11Monitor* monitor = findMonitor(monitorId);
+  if (monitor == nullptr || m_xcb == nullptr || !m_ext.randr) {
+    return crtcs;
+  }
+  for (const std::uint32_t output : monitor->outputs) {
+    XcbReply<xcb_randr_get_output_info_reply_t> info(
+        xcb_randr_get_output_info_reply(m_xcb, xcb_randr_get_output_info(m_xcb, output, XCB_CURRENT_TIME), nullptr)
+    );
+    if (info && info->crtc != XCB_NONE && !std::ranges::contains(crtcs, info->crtc)) {
+      crtcs.push_back(info->crtc);
+    }
+  }
+  return crtcs;
+}
+
+std::uint32_t X11Connection::monitorGammaSize(std::uint32_t monitorId) {
+  for (const std::uint32_t crtc : crtcsOfMonitor(monitorId)) {
+    XcbReply<xcb_randr_get_crtc_gamma_size_reply_t> size(
+        xcb_randr_get_crtc_gamma_size_reply(m_xcb, xcb_randr_get_crtc_gamma_size(m_xcb, crtc), nullptr)
+    );
+    if (size && size->size > 1) {
+      return size->size;
+    }
+  }
+  return 0;
+}
+
+bool X11Connection::setMonitorGamma(std::uint32_t monitorId, const std::vector<std::uint16_t>& planarRamp) {
+  const std::size_t inSize = planarRamp.size() / 3;
+  if (inSize < 2) {
+    return false;
+  }
+  bool applied = false;
+  for (const std::uint32_t crtc : crtcsOfMonitor(monitorId)) {
+    XcbReply<xcb_randr_get_crtc_gamma_reply_t> current(
+        xcb_randr_get_crtc_gamma_reply(m_xcb, xcb_randr_get_crtc_gamma(m_xcb, crtc), nullptr)
+    );
+    if (!current || current->size < 2) {
+      continue;
+    }
+    const std::size_t size = current->size;
+    if (!m_savedGamma.contains(crtc)) {
+      std::vector<std::uint16_t> saved(3 * size);
+      std::copy_n(xcb_randr_get_crtc_gamma_red(current.get()), size, saved.begin());
+      std::copy_n(
+          xcb_randr_get_crtc_gamma_green(current.get()), size, saved.begin() + static_cast<std::ptrdiff_t>(size)
+      );
+      std::copy_n(
+          xcb_randr_get_crtc_gamma_blue(current.get()), size, saved.begin() + static_cast<std::ptrdiff_t>(2 * size)
+      );
+      m_savedGamma.emplace(crtc, std::move(saved));
+    }
+    std::vector<std::uint16_t> out(3 * size);
+    for (std::size_t channel = 0; channel < 3; ++channel) {
+      for (std::size_t i = 0; i < size; ++i) {
+        const std::size_t src = size == inSize ? i : (i * (inSize - 1) + (size - 1) / 2) / (size - 1);
+        out[channel * size + i] = planarRamp[channel * inSize + std::min(src, inSize - 1)];
+      }
+    }
+    xcb_randr_set_crtc_gamma(
+        m_xcb, crtc, static_cast<std::uint16_t>(size), out.data(), out.data() + size, out.data() + 2 * size
+    );
+    applied = true;
+  }
+  flush();
+  return applied;
+}
+
+void X11Connection::restoreMonitorGamma(std::uint32_t monitorId) {
+  for (const std::uint32_t crtc : crtcsOfMonitor(monitorId)) {
+    const auto it = m_savedGamma.find(crtc);
+    if (it == m_savedGamma.end()) {
+      continue;
+    }
+    const std::size_t size = it->second.size() / 3;
+    const std::uint16_t* ramp = it->second.data();
+    xcb_randr_set_crtc_gamma(m_xcb, crtc, static_cast<std::uint16_t>(size), ramp, ramp + size, ramp + 2 * size);
+    m_savedGamma.erase(it);
+  }
+  flush();
+}
+
 X11Connection::LockKeys X11Connection::lockKeys() const {
   if (m_xkbState == nullptr) {
     return {};

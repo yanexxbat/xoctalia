@@ -20,6 +20,7 @@
 #include <sys/mman.h>
 #include <system_error>
 #include <unistd.h>
+#include <vector>
 
 namespace {
 
@@ -296,7 +297,7 @@ void GammaService::onGammaFailed(void* data, zwlr_gamma_control_v1* /*ctrl*/) {
 }
 
 void GammaService::syncOutputs() {
-  if (m_shellGlobals.gammaControlManager() == nullptr) {
+  if (!m_shellGlobals.hasGammaControl()) {
     return;
   }
 
@@ -329,6 +330,13 @@ void GammaService::syncOutputs() {
       continue;
     }
 
+    if (ForeignGammaControl* foreign = m_shellGlobals.foreignGammaControl(); foreign != nullptr) {
+      const std::uint32_t size = foreign->gammaSize(wo.output);
+      m_outputs.emplace_back(
+          OutputGamma{.wlOutput = wo.output, .control = nullptr, .gammaSize = size, .ready = size > 0, .owner = this}
+      );
+      continue;
+    }
     auto* ctrl = zwlr_gamma_control_manager_v1_get_gamma_control(m_shellGlobals.gammaControlManager(), wo.output);
     auto& og = m_outputs.emplace_back(
         OutputGamma{
@@ -344,6 +352,9 @@ void GammaService::syncOutputs() {
 }
 
 void GammaService::destroyOutputGamma(OutputGamma& og) {
+  if (ForeignGammaControl* foreign = m_shellGlobals.foreignGammaControl(); foreign != nullptr && og.ready) {
+    foreign->restoreGamma(og.wlOutput);
+  }
   if (og.control != nullptr) {
     zwlr_gamma_control_v1_destroy(og.control);
     og.control = nullptr;
@@ -353,6 +364,15 @@ void GammaService::destroyOutputGamma(OutputGamma& og) {
 }
 
 void GammaService::applyGammaToOutput(OutputGamma& og, int kelvin) {
+  if (ForeignGammaControl* foreign = m_shellGlobals.foreignGammaControl(); foreign != nullptr) {
+    if (og.gammaSize == 0 || !og.ready) {
+      return;
+    }
+    std::vector<std::uint16_t> ramp(3 * static_cast<std::size_t>(og.gammaSize));
+    fillGammaRamp(ramp.data(), og.gammaSize, kelvinToRgb(kelvin));
+    (void)foreign->setGamma(og.wlOutput, ramp);
+    return;
+  }
   if (og.control == nullptr || og.gammaSize == 0 || !og.ready) {
     return;
   }
@@ -565,7 +585,7 @@ GammaService::GammaTarget GammaService::computeTarget() const {
 }
 
 void GammaService::apply() {
-  if (m_shellGlobals.gammaControlManager() == nullptr) {
+  if (!m_shellGlobals.hasGammaControl()) {
     if (!m_gammaUnavailableLogged) {
       kLog.warn("compositor does not support gamma control");
       m_gammaUnavailableLogged = true;

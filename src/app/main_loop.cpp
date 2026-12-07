@@ -695,6 +695,9 @@ void MainLoop::run() {
   kLog.debug("closing bar surfaces for clean shutdown");
   m_bar.closeAllInstances();
 
+  if (!m_wayland.isConnected()) {
+    return; // X11 backend: its windows are destroyed with the surfaces
+  }
   if (dispatchPendingGuarded(m_wayland.display()) < 0) {
     const int dispatchErrno = errno;
     kLog.warn(

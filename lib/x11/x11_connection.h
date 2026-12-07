@@ -170,6 +170,12 @@ public:
   void removeIdleWatch(std::uint64_t id);
   [[nodiscard]] bool idleWatchesAvailable();
 
+  // Gamma ramps of a monitor's CRTCs (RandR). Ramps are planar (red, green, blue). The first set saves the CRTCs'
+  // ramps; restoreMonitorGamma() writes them back. Ramps are resampled to each CRTC's size.
+  [[nodiscard]] std::uint32_t monitorGammaSize(std::uint32_t monitorId);
+  bool setMonitorGamma(std::uint32_t monitorId, const std::vector<std::uint16_t>& planarRamp);
+  void restoreMonitorGamma(std::uint32_t monitorId);
+
   // Lock key LEDs from the XKB state (caps, num, scroll).
   struct LockKeys {
     bool capsLock = false;
@@ -293,6 +299,10 @@ private:
   std::uint8_t m_syncEventBase = 0;
   std::uint32_t m_idleCounter = 0;
   std::vector<std::unique_ptr<IdleWatch>> m_idleWatches;
+
+  // RandR gamma
+  [[nodiscard]] std::vector<std::uint32_t> crtcsOfMonitor(std::uint32_t monitorId);
+  std::unordered_map<std::uint32_t, std::vector<std::uint16_t>> m_savedGamma; // crtc -> planar ramps
   std::uint64_t m_nextIdleWatchId = 1;
 
   // Pointer (XInput2 smooth scrolling)
