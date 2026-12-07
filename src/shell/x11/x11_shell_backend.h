@@ -65,7 +65,7 @@ public:
   [[nodiscard]] std::uint32_t lastInputSerial() const noexcept override { return m_serial; }
   [[nodiscard]] std::string currentKeyboardLayoutName() const override { return m_x11.currentKeyboardLayoutName(); }
   [[nodiscard]] std::vector<std::string> keyboardLayoutNames() const override;
-  [[nodiscard]] WaylandSeat::LockKeysState lockKeysState() const override { return {}; }
+  [[nodiscard]] WaylandSeat::LockKeysState lockKeysState() const override;
   [[nodiscard]] double userIdleSeconds() const noexcept override { return 0.0; }
   void setCursorShape(std::uint32_t serial, std::uint32_t shape) override;
   void hideCursor(std::uint32_t serial) override;

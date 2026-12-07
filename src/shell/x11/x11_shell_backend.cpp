@@ -202,6 +202,11 @@ void X11ShellBackend::onSurfaceFocus(X11LayerSurface& surface, bool focused) {
   m_wayland.dispatchForeignKeyboardFocus(identity, focused);
 }
 
+WaylandSeat::LockKeysState X11ShellBackend::lockKeysState() const {
+  const X11Connection::LockKeys keys = m_x11.lockKeys();
+  return {.capsLock = keys.capsLock, .numLock = keys.numLock, .scrollLock = keys.scrollLock};
+}
+
 std::vector<std::string> X11ShellBackend::keyboardLayoutNames() const {
   std::string current = m_x11.currentKeyboardLayoutName();
   if (current.empty()) {

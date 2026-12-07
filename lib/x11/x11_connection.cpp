@@ -642,6 +642,14 @@ std::uint32_t X11Connection::keyModifiers() const noexcept {
   return mods;
 }
 
+X11Connection::LockKeys X11Connection::lockKeys() const {
+  if (m_xkbState == nullptr) {
+    return {};
+  }
+  auto led = [this](const char* name) { return xkb_state_led_name_is_active(m_xkbState, name) > 0; };
+  return {.capsLock = led(XKB_LED_NAME_CAPS), .numLock = led(XKB_LED_NAME_NUM), .scrollLock = led(XKB_LED_NAME_SCROLL)};
+}
+
 std::string X11Connection::currentKeyboardLayoutName() const {
   if (m_xkbKeymap == nullptr || m_xkbState == nullptr) {
     return {};

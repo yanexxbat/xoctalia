@@ -146,6 +146,13 @@ public:
   // Keyboard.
   [[nodiscard]] std::uint32_t keyModifiers() const noexcept;
   [[nodiscard]] std::string currentKeyboardLayoutName() const;
+  // Lock key LEDs from the XKB state (caps, num, scroll).
+  struct LockKeys {
+    bool capsLock = false;
+    bool numLock = false;
+    bool scrollLock = false;
+  };
+  [[nodiscard]] LockKeys lockKeys() const;
 
   // Cursor by wp_cursor_shape_device_v1 shape value (1 = default, 4 = pointer, 9 = text, ...).
   void setCursor(xcb_window_t window, std::uint32_t shape);
