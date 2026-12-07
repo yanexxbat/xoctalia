@@ -690,6 +690,10 @@ void CompositorPlatform::startKdeActiveWindow(SessionBus& bus) {
   m_kwinActiveWindow->start();
 }
 
+void CompositorPlatform::setForeignWorkspaceBackend(std::unique_ptr<WorkspaceBackend> backend) {
+  m_workspaces->setForeignBackend(std::move(backend));
+}
+
 void CompositorPlatform::initialize() {
   if (m_initialized) {
     return;

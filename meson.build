@@ -1085,6 +1085,7 @@ if noctalia_ui_x11_found
   _noctalia_sources += files(
     'src/shell/x11/x11_shell_backend.cpp',
     'src/shell/x11/x11_layer_surface.cpp',
+    'src/shell/x11/x11_workspace_backend.cpp',
   )
   _noctalia_dependencies += noctalia_ui_x11_dep
   _noctalia_test_dependencies += noctalia_ui_x11_dep

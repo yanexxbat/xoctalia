@@ -68,6 +68,8 @@ public:
   CompositorPlatform& operator=(const CompositorPlatform&) = delete;
 
   void initialize();
+  // Workspaces from a non-Wayland display backend (X11 window managers); call before initialize().
+  void setForeignWorkspaceBackend(std::unique_ptr<WorkspaceBackend> backend);
   void startKdeActiveWindow(SessionBus& bus);
   void cleanup();
 

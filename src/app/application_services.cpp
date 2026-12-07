@@ -102,6 +102,7 @@
 
 #ifdef NOCTALIA_HAVE_X11
 #include "shell/x11/x11_shell_backend.h"
+#include "shell/x11/x11_workspace_backend.h"
 #endif
 
 namespace {
@@ -901,6 +902,7 @@ void Application::initStyleThemeAndWayland() {
       throw std::runtime_error("failed to connect to X display: " + error);
     }
     kLog.info("display backend: X11 (wm \"{}\")", m_x11Backend->connection().windowManagerName());
+    m_compositorPlatform.setForeignWorkspaceBackend(std::make_unique<X11WorkspaceBackend>(*m_x11Backend));
 #else
     throw std::runtime_error("no Wayland session, and this build has no X11 backend (meson -Dx11=enabled)");
 #endif

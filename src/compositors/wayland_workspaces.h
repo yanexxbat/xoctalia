@@ -28,6 +28,9 @@ public:
   void bindKdeVirtualDesktop(org_kde_plasma_virtual_desktop_management* management);
   void bindDwlIpcWorkspace(zdwl_ipc_manager_v2* manager);
   void setOutputNameResolver(const std::function<std::string(wl_output*)>& resolver);
+  // A backend from a non-Wayland display backend (X11 window managers). Call before initialize(); when it reports
+  // itself available, initialize() makes it the active backend.
+  void setForeignBackend(std::unique_ptr<WorkspaceBackend> backend);
   void initialize();
   void onOutputAdded(wl_output* output);
   void onOutputRemoved(wl_output* output);
@@ -81,6 +84,7 @@ private:
   WorkspaceBackend* m_kwinBackend = nullptr;
   WorkspaceSocketConnector* m_hyprlandConnector = nullptr;
   WorkspaceSocketConnector* m_swayConnector = nullptr;
+  WorkspaceBackend* m_foreignBackend = nullptr;
   WorkspaceBackend* m_activeBackend = nullptr;
   ChangeCallback m_changeCallback;
 };

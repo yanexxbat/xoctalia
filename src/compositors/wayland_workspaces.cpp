@@ -95,6 +95,11 @@ void WaylandWorkspaces::bindDwlIpcWorkspace(zdwl_ipc_manager_v2* manager) {
   }
 }
 
+void WaylandWorkspaces::setForeignBackend(std::unique_ptr<WorkspaceBackend> backend) {
+  m_foreignBackend = backend.get();
+  m_backends.push_back(std::move(backend));
+}
+
 void WaylandWorkspaces::setOutputNameResolver(const std::function<std::string(wl_output*)>& resolver) {
   for (auto* backend : m_outputNameResolvers) {
     if (backend != nullptr) {
@@ -130,6 +135,11 @@ void WaylandWorkspaces::initialize() {
     }
     return false;
   };
+
+  if (m_foreignBackend != nullptr && m_foreignBackend->isAvailable()) {
+    setActiveBackend(m_foreignBackend);
+    return;
+  }
 
   switch (compositors::detect()) {
   case compositors::CompositorKind::Hyprland:
