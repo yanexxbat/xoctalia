@@ -1,6 +1,7 @@
 # Noctalia X11 port: Phase 1 report
 
-Status: Phase 1 (analysis) done, Phase 2 (X11 foundation) started on the `x11-port` branch.
+Status: Phase 1 (analysis) and Phase 2 (X11 foundation) done on the `x11-port` branch; Phase 2 results,
+test matrix and measurements are in [PHASE2.md](PHASE2.md). Phase 3 (basic shell on X11) is next.
 Analysed revision: noctalia-shell `main` @ `6025fe6` (2026-12-06), `VERSION` = 5.6.0.
 VXWM revision: `e3c929a` (identical on github.com/wh1tepearll/vxwm and codeberg.org/wh1tepearl/vxwm).
 
@@ -188,6 +189,7 @@ Usable on X11 unchanged (or after the three render seams):
 | D4 | Bar = managed-but-unmanaged dock window with `_NET_WM_STRUT_PARTIAL`; panels/menus = override-redirect | Upstream VXWM maps strut windows without tiling them and reserves their space (`modules/externalbars`); it ignores override-redirect windows completely. |
 | D5 | Scale on X11 = configured per-monitor scale, default from `Xft.dpi` / 96 | X11 has no per-surface scale protocol. |
 | D6 | Keep the port as a long-lived branch with the smallest possible diff in shared code | `SCOPE.md` defines Noctalia as a native Wayland shell, so upstream acceptance is unlikely. |
+| D7, D8 | Phase 2 additions (OnDemand focus handling, probe palette) | see [PHASE2.md](PHASE2.md) §7 |
 
 ### 4.3 Hosting existing shell code on X11 (Phase 3 plan)
 
@@ -262,7 +264,7 @@ control is the X server's: any client that could send these could already inject
 
 | Phase | Content | Done when |
 | --- | --- | --- |
-| 2 Foundation | render native handles, X11 EGL path, `lib/x11` connection/monitors/input/cursor, `X11Surface` roles + scheduler, `noctalia-x11-probe` tool | a Noctalia-rendered translucent bar with real controls shows on every RandR monitor under VXWM, reacts to hover/click, idles with no wakeups; measured RSS/CPU |
+| 2 Foundation ✅ ([PHASE2.md](PHASE2.md)) | render native handles, X11 EGL path, `lib/x11` connection/monitors/input/cursor, `X11Surface` roles + scheduler, `noctalia-x11-probe` tool | a Noctalia-rendered translucent bar with real controls shows on every RandR monitor under VXWM, reacts to hover/click, idles with no wakeups; measured RSS/CPU |
 | 3 Basic shell | `OutputHandle`, `ShellLayerSurface`, X11 main loop in `Application`, Bar + workspace widget + clock + tray (SNI) + active title, Wallpaper, Launcher | `noctalia` starts on X11 with bar, wallpaper and launcher from the normal config |
 | 4 Full shell | Control Center (PipeWire volume, brightness, NM, BlueZ, UPower, session menu), notifications (daemon already generic) + toasts + history, media (MPRIS), widgets, X11 lock screen (separate process + PAM helper), clipboard history (XFixes) | daily-drivable session |
 | 5 VXWM | `shellipc` vxwm module, `VxwmWorkspaceBackend`, EWMH toplevels/taskbar, multi-monitor tests with the real two-monitor setup (landscape 240 Hz + rotated portrait) | tag clicks, active window, urgent tags correct on both monitors |
