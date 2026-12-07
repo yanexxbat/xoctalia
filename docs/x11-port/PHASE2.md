@@ -94,6 +94,7 @@ parallel test processes. That is a timing flake unrelated to the port.
 | Keyboard (OnDemand focus) | ✅ | click → FocusIn; `a`, Shift+B, Ctrl+X arrive with correct keysyms, text and modifiers |
 | Focus handback | ✅ | clicking the terminal moves focus back to it; a bar that exits while focused also returns it |
 | Idle | ✅ | see §5 |
+| On-screen result | ✅ | checked by the user on the physical monitors (2026-12-07, `--demo 600` with struts): translucent rounded bars on both monitors, tag label follows tag switches, Quit hover fades in |
 
 ## 5. Measurements
 
@@ -143,7 +144,7 @@ process blocks in `poll()` indefinitely.
   read the root window returned a stale frame (the clock in it was 12 minutes old) under
   picom on NVIDIA. Rendering was therefore verified by reading each window's own contents
   through Composite, which is the image picom composites, together with mapped state and stacking.
-  Nobody has looked at the physical screen during these tests.
+  The user then confirmed the result on the physical screen (§4.2).
 - **Two clicks were missed early on.** The first two click tests (right after a strut run) got an
   XI2 Enter but no Motion or Button events, so the Quit click was lost. The cause was not
   found: 14 later runs, including directly after strut runs and with the managed strut
