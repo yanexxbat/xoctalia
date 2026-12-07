@@ -60,7 +60,7 @@ struct BarInstance {
   std::int32_t outputLogicalHeight = 0;
   std::size_t barIndex = 0;
   BarConfig barConfig;
-  std::unique_ptr<LayerSurface> surface;
+  std::unique_ptr<ShellLayerSurface> surface;
   // sceneRoot must be destroyed before `animations` — ~Node() calls cancelForOwner().
   AnimationManager animations;
   std::unique_ptr<Node> sceneRoot;

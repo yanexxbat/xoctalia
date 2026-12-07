@@ -969,6 +969,7 @@ _noctalia_sources = files(
   'src/shell/wayland/background_effect_globals.cpp',
   'src/shell/wayland/layer_shell.cpp',
   'src/shell/wayland/layer_surface.cpp',
+  'src/shell/surface/shell_layer_surface.cpp',
   'src/shell/wayland/output_probe.cpp',
   'src/theme/checksum.cpp',
   'src/theme/scheme.cpp',
@@ -1078,6 +1079,17 @@ _noctalia_test_dependencies = _noctalia_system_dependencies + [
   _luau_selective_dep,
   noctalia_ui_codecs_dep,
 ]
+
+# ── X11 backend (optional): the shell on an X server through lib/x11 ─────────
+if noctalia_ui_x11_found
+  _noctalia_sources += files(
+    'src/shell/x11/x11_shell_backend.cpp',
+    'src/shell/x11/x11_layer_surface.cpp',
+  )
+  _noctalia_dependencies += noctalia_ui_x11_dep
+  _noctalia_test_dependencies += noctalia_ui_x11_dep
+  _noctalia_cpp_args += '-DNOCTALIA_HAVE_X11=1'
+endif
 
 # Production sources and generated protocols compile once. The shell links both
 # archives whole; tests link them normally so only the objects they exercise

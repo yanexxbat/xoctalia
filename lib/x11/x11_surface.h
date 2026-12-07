@@ -110,6 +110,8 @@ public:
   void setOverlayNode(Node* node) { m_overlayNode = node; }
   void setAnimationManager(AnimationManager* manager) noexcept { m_animationManager = manager; }
   void setHoldFirstFrameForPendingContent(bool hold) noexcept { m_holdFirstFrameForPendingContent = hold; }
+  // No frame is drawn until `gate` returns true (checked whenever a frame would be drawn); the window stays empty.
+  void holdFirstFrameUntil(std::function<bool()> gate) { m_firstFrameGate = std::move(gate); }
 
   void requestUpdate();
   void requestUpdateOnly();
@@ -132,6 +134,10 @@ public:
   void setClickThrough(bool clickThrough);
   void setVisible(bool visible);
   void setCursorShape(std::uint32_t shape);
+  // Changes the role of a mapped window between the override-redirect roles (Desktop, Overlay, Popup, a Dock without
+  // exclusive zone): window type, state and stacking follow. Switching to or from a managed role needs a new window
+  // and is refused (returns false).
+  bool setRole(X11SurfaceRole role);
 
   [[nodiscard]] RenderTarget& renderTarget() noexcept { return m_renderTarget; }
   [[nodiscard]] RenderContext* renderContext() const noexcept { return m_renderContext; }
@@ -232,6 +238,7 @@ private:
   bool m_firstFrameRendered = false;
   bool m_holdFirstFrameForPendingContent = true;
   std::uint64_t m_renderCount = 0;
+  std::function<bool()> m_firstFrameGate;
   std::optional<std::chrono::steady_clock::time_point> m_pendingContentDeadline;
   Timer m_pendingContentTimer;
   Timer m_frameTimer;

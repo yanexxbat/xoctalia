@@ -2528,7 +2528,7 @@ void Bar::createInstance(const WaylandOutput& output, std::size_t barIndex, cons
       .prewarmBlur = barConfig.compositorBlur,
   };
 
-  instance->surface = std::make_unique<LayerSurface>(m_platform->wayland(), std::move(surfaceConfig));
+  instance->surface = createShellLayerSurface(m_platform->wayland(), std::move(surfaceConfig));
   instance->surface->setRenderContext(m_renderContext);
 
   auto* inst = instance.get();

@@ -118,6 +118,29 @@ struct WaylandOutputMetadata {
   std::optional<std::int32_t> transform;
 };
 
+// Display state supplied by a backend that is not a Wayland compositor (the X11 backend). With a source installed,
+// the connection stays disconnected: outputs arrive through setForeignOutputs(), input through dispatchForeign*(), and
+// the seat queries answer from the source. The wl_output* / wl_surface* values involved are opaque identities minted
+// by that backend so shell code can keep using them as keys. They are never handed to libwayland: without a display,
+// every protocol object (layer shell, popups, activation, cursor shape, ...) stays null and its users bail out.
+class ForeignDisplaySource {
+public:
+  virtual ~ForeignDisplaySource() = default;
+  [[nodiscard]] virtual wl_surface* lastPointerSurface() const noexcept = 0;
+  [[nodiscard]] virtual wl_surface* lastKeyboardSurface() const noexcept = 0;
+  [[nodiscard]] virtual std::uint32_t keyboardModifiers() const noexcept = 0;
+  [[nodiscard]] virtual bool hasPointerPosition() const noexcept = 0;
+  [[nodiscard]] virtual double lastPointerX() const noexcept = 0;
+  [[nodiscard]] virtual double lastPointerY() const noexcept = 0;
+  [[nodiscard]] virtual std::uint32_t lastInputSerial() const noexcept = 0;
+  [[nodiscard]] virtual std::string currentKeyboardLayoutName() const = 0;
+  [[nodiscard]] virtual std::vector<std::string> keyboardLayoutNames() const = 0;
+  [[nodiscard]] virtual WaylandSeat::LockKeysState lockKeysState() const = 0;
+  [[nodiscard]] virtual double userIdleSeconds() const noexcept = 0;
+  virtual void setCursorShape(std::uint32_t serial, std::uint32_t shape) = 0;
+  virtual void hideCursor(std::uint32_t serial) = 0;
+};
+
 class WaylandConnection {
 public:
   // A sibling connection reaches the primary connection's compositor through connectUntil() and binds only
@@ -155,6 +178,18 @@ public:
   void setCursorShape(std::uint32_t serial, std::uint32_t shape);
   // Hides the pointer over the surface it is in, until the next setCursorShape or pointer enter.
   void hideCursor(std::uint32_t serial);
+
+  // Foreign display backends (see ForeignDisplaySource). The source must outlive the connection or be removed first.
+  void setForeignDisplaySource(ForeignDisplaySource* source) noexcept { m_foreignSource = source; }
+  [[nodiscard]] ForeignDisplaySource* foreignDisplaySource() const noexcept { return m_foreignSource; }
+  // Replaces the output list, then fires the removed / added lifecycle callbacks and the change callback, the same
+  // sequence registry events produce. Only for foreign backends: a connected compositor owns the list.
+  void setForeignOutputs(std::vector<WaylandOutput> outputs);
+  void dispatchForeignPointerEvent(const PointerEvent& event);
+  void dispatchForeignKeyboardEvent(const KeyboardEvent& event);
+  void dispatchForeignKeyboardFocus(wl_surface* surface, bool entered);
+  void dispatchForeignKeyboardModifiers(std::uint32_t modifiers);
+  void dispatchForeignKeyboardLayoutChange();
 
   // Installs an extension's live output metadata; pass {} to remove it. Entries apply to the output with the same
   // connector name when that output reports its name and on applyOutputMetadata().
@@ -285,6 +320,11 @@ private:
   std::chrono::steady_clock::time_point m_lastPointerOutputAt;
   WaylandSeat::PointerEventCallback m_pointerEventCallback;
   WaylandSeat::KeyboardFocusCallback m_keyboardFocusCallback;
+  // Copies of the seat callbacks, for foreign backends (the seat handler keeps its own).
+  WaylandSeat::KeyboardEventCallback m_keyboardEventCallback;
+  WaylandSeat::KeyboardModifiersCallback m_keyboardModifiersCallback;
+  WaylandSeat::KeyboardLayoutChangeCallback m_keyboardLayoutChangeCallback;
+  ForeignDisplaySource* m_foreignSource = nullptr;
   std::shared_ptr<int> m_aliveToken = std::make_shared<int>(0);
 
   WaylandSeat m_seatHandler;

@@ -741,19 +741,109 @@ void WaylandConnection::notifyOutputReady(wl_output* output) {
 }
 
 wl_output* WaylandConnection::lastPointerOutput() const noexcept { return m_lastPointerOutput; }
-wl_surface* WaylandConnection::lastPointerSurface() const noexcept { return m_seatHandler.lastPointerSurface(); }
-wl_surface* WaylandConnection::lastKeyboardSurface() const noexcept { return m_seatHandler.lastKeyboardSurface(); }
-std::uint32_t WaylandConnection::keyboardModifiers() const noexcept { return m_seatHandler.keyboardModifiers(); }
-bool WaylandConnection::hasPointerPosition() const noexcept { return m_seatHandler.hasPointerPosition(); }
-double WaylandConnection::lastPointerX() const noexcept { return m_seatHandler.lastPointerX(); }
-double WaylandConnection::lastPointerY() const noexcept { return m_seatHandler.lastPointerY(); }
+wl_surface* WaylandConnection::lastPointerSurface() const noexcept {
+  return m_foreignSource != nullptr ? m_foreignSource->lastPointerSurface() : m_seatHandler.lastPointerSurface();
+}
+wl_surface* WaylandConnection::lastKeyboardSurface() const noexcept {
+  return m_foreignSource != nullptr ? m_foreignSource->lastKeyboardSurface() : m_seatHandler.lastKeyboardSurface();
+}
+std::uint32_t WaylandConnection::keyboardModifiers() const noexcept {
+  return m_foreignSource != nullptr ? m_foreignSource->keyboardModifiers() : m_seatHandler.keyboardModifiers();
+}
+bool WaylandConnection::hasPointerPosition() const noexcept {
+  return m_foreignSource != nullptr ? m_foreignSource->hasPointerPosition() : m_seatHandler.hasPointerPosition();
+}
+double WaylandConnection::lastPointerX() const noexcept {
+  return m_foreignSource != nullptr ? m_foreignSource->lastPointerX() : m_seatHandler.lastPointerX();
+}
+double WaylandConnection::lastPointerY() const noexcept {
+  return m_foreignSource != nullptr ? m_foreignSource->lastPointerY() : m_seatHandler.lastPointerY();
+}
 WaylandSeat::InputSource WaylandConnection::lastInputSource() const noexcept { return m_seatHandler.lastInputSource(); }
-std::string WaylandConnection::currentKeyboardLayoutName() const { return m_seatHandler.currentLayoutName(); }
-std::vector<std::string> WaylandConnection::keyboardLayoutNames() const { return m_seatHandler.layoutNames(); }
-WaylandSeat::LockKeysState WaylandConnection::keyboardLockKeysState() const { return m_seatHandler.lockKeysState(); }
-std::uint32_t WaylandConnection::lastInputSerial() const noexcept { return m_seatHandler.lastSerial(); }
+std::string WaylandConnection::currentKeyboardLayoutName() const {
+  return m_foreignSource != nullptr ? m_foreignSource->currentKeyboardLayoutName() : m_seatHandler.currentLayoutName();
+}
+std::vector<std::string> WaylandConnection::keyboardLayoutNames() const {
+  return m_foreignSource != nullptr ? m_foreignSource->keyboardLayoutNames() : m_seatHandler.layoutNames();
+}
+WaylandSeat::LockKeysState WaylandConnection::keyboardLockKeysState() const {
+  return m_foreignSource != nullptr ? m_foreignSource->lockKeysState() : m_seatHandler.lockKeysState();
+}
+std::uint32_t WaylandConnection::lastInputSerial() const noexcept {
+  return m_foreignSource != nullptr ? m_foreignSource->lastInputSerial() : m_seatHandler.lastSerial();
+}
 
-double WaylandConnection::userIdleSeconds() const noexcept { return m_seatHandler.userIdleSeconds(); }
+double WaylandConnection::userIdleSeconds() const noexcept {
+  return m_foreignSource != nullptr ? m_foreignSource->userIdleSeconds() : m_seatHandler.userIdleSeconds();
+}
+
+void WaylandConnection::setForeignOutputs(std::vector<WaylandOutput> outputs) {
+  std::vector<wl_output*> removed;
+  for (const auto& old : m_outputs) {
+    if (std::ranges::none_of(outputs, [&](const WaylandOutput& o) { return o.output == old.output; })) {
+      removed.push_back(old.output);
+    }
+  }
+  std::vector<wl_output*> added;
+  for (const auto& next : outputs) {
+    if (std::ranges::none_of(m_outputs, [&](const WaylandOutput& o) { return o.output == next.output; })) {
+      added.push_back(next.output);
+    }
+  }
+  m_outputs = std::move(outputs);
+  for (wl_output* output : removed) {
+    std::erase_if(m_surfaceOutputMap, [output](const auto& entry) { return entry.second == output; });
+    if (m_lastPointerOutput == output) {
+      m_lastPointerOutput = nullptr;
+    }
+    if (m_outputRemovedCallback) {
+      m_outputRemovedCallback(output);
+    }
+  }
+  for (wl_output* output : added) {
+    if (m_outputAddedCallback) {
+      m_outputAddedCallback(output);
+    }
+  }
+  if (m_outputChangeCallback) {
+    m_outputChangeCallback();
+  }
+}
+
+void WaylandConnection::dispatchForeignPointerEvent(const PointerEvent& event) {
+  const auto it = m_surfaceOutputMap.find(event.surface);
+  if (it != m_surfaceOutputMap.end() && it->second != nullptr) {
+    m_lastPointerOutput = it->second;
+    m_lastPointerOutputAt = std::chrono::steady_clock::now();
+  }
+  if (m_pointerEventCallback) {
+    m_pointerEventCallback(event);
+  }
+}
+
+void WaylandConnection::dispatchForeignKeyboardEvent(const KeyboardEvent& event) {
+  if (m_keyboardEventCallback) {
+    m_keyboardEventCallback(event);
+  }
+}
+
+void WaylandConnection::dispatchForeignKeyboardFocus(wl_surface* surface, bool entered) {
+  if (const auto callback = m_keyboardFocusCallback) {
+    callback(surface, entered);
+  }
+}
+
+void WaylandConnection::dispatchForeignKeyboardModifiers(std::uint32_t modifiers) {
+  if (m_keyboardModifiersCallback) {
+    m_keyboardModifiersCallback(modifiers);
+  }
+}
+
+void WaylandConnection::dispatchForeignKeyboardLayoutChange() {
+  if (m_keyboardLayoutChangeCallback) {
+    m_keyboardLayoutChangeCallback();
+  }
+}
 
 bool WaylandConnection::hasFreshPointerOutput(std::chrono::milliseconds maxAge) const noexcept {
   if (m_lastPointerOutput == nullptr || m_lastPointerOutputAt.time_since_epoch().count() == 0) {
@@ -771,10 +861,12 @@ wl_output* WaylandConnection::outputForSurface(wl_surface* surface) const noexce
 }
 
 void WaylandConnection::setKeyboardEventCallback(WaylandSeat::KeyboardEventCallback callback) {
+  m_keyboardEventCallback = callback;
   m_seatHandler.setKeyboardEventCallback(std::move(callback));
 }
 
 void WaylandConnection::setKeyboardModifiersCallback(WaylandSeat::KeyboardModifiersCallback callback) {
+  m_keyboardModifiersCallback = callback;
   m_seatHandler.setKeyboardModifiersCallback(std::move(callback));
 }
 
@@ -783,6 +875,7 @@ void WaylandConnection::setLockKeysChangeCallback(WaylandSeat::LockKeysChangeCal
 }
 
 void WaylandConnection::setKeyboardLayoutChangeCallback(WaylandSeat::KeyboardLayoutChangeCallback callback) {
+  m_keyboardLayoutChangeCallback = callback;
   m_seatHandler.setKeyboardLayoutChangeCallback(std::move(callback));
 }
 
@@ -802,10 +895,20 @@ void WaylandConnection::repeatTick() { m_seatHandler.repeatTick(); }
 void WaylandConnection::stopKeyRepeat() { m_seatHandler.stopKeyRepeat(); }
 
 void WaylandConnection::setCursorShape(std::uint32_t serial, std::uint32_t shape) {
+  if (m_foreignSource != nullptr) {
+    m_foreignSource->setCursorShape(serial, shape);
+    return;
+  }
   m_seatHandler.setCursorShape(serial, shape);
 }
 
-void WaylandConnection::hideCursor(std::uint32_t serial) { m_seatHandler.hideCursor(serial); }
+void WaylandConnection::hideCursor(std::uint32_t serial) {
+  if (m_foreignSource != nullptr) {
+    m_foreignSource->hideCursor(serial);
+    return;
+  }
+  m_seatHandler.hideCursor(serial);
+}
 
 bool WaylandConnection::isConnected() const noexcept { return m_display != nullptr; }
 

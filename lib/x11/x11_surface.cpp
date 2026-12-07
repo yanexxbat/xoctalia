@@ -553,6 +553,27 @@ void X11Surface::setVisible(bool visible) {
 
 void X11Surface::setCursorShape(std::uint32_t shape) { m_connection.setCursor(m_window, shape); }
 
+bool X11Surface::setRole(X11SurfaceRole role) {
+  if (role == m_config.role) {
+    return true;
+  }
+  X11SurfaceConfig next = m_config;
+  next.role = role;
+  const bool wasOverride = overrideRedirect();
+  std::swap(next, m_config);
+  const bool willOverride = overrideRedirect();
+  if (m_window != XCB_WINDOW_NONE && wasOverride != willOverride) {
+    std::swap(next, m_config);
+    return false;
+  }
+  if (m_window != XCB_WINDOW_NONE) {
+    setWindowProperties();
+    restack();
+    m_connection.flush();
+  }
+  return true;
+}
+
 void X11Surface::grabKeyboard() {
   if (m_window == XCB_WINDOW_NONE || m_keyboardGrabbed) {
     return;
@@ -892,6 +913,12 @@ bool X11Surface::holdForPendingContent() {
 bool X11Surface::render() {
   if (m_renderContext == nullptr || !m_mapped || !ensureRenderTarget()) {
     return false;
+  }
+  if (m_firstFrameGate) {
+    if (!m_firstFrameGate()) {
+      return false; // the owner requests a redraw once its content is ready
+    }
+    m_firstFrameGate = nullptr;
   }
   if (!m_firstFrameRendered && holdForPendingContent()) {
     return true; // retried on the next frame, bounded by kPendingContentHold

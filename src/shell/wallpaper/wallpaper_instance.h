@@ -27,7 +27,7 @@ struct WallpaperInstance {
   std::string connectorName;
   std::string description;
 
-  std::unique_ptr<LayerSurface> surface;
+  std::unique_ptr<ShellLayerSurface> surface;
   AnimationManager animations;
   std::unique_ptr<Node> sceneRoot;
   Box* fillNode = nullptr;

@@ -1,0 +1,193 @@
+#include "shell/x11/x11_shell_backend.h"
+
+#include "core/input/input_events.h"
+#include "core/log.h"
+#include "shell/x11/x11_layer_surface.h"
+#include "wayland/output_scale.h"
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+#include <optional>
+#include <utility>
+
+namespace {
+
+  constexpr Logger kLog("x11");
+
+} // namespace
+
+X11ShellBackend::X11ShellBackend(WaylandConnection& wayland) : m_wayland(wayland) {}
+
+X11ShellBackend::~X11ShellBackend() {
+  if (m_installed) {
+    setForeignLayerSurfaceFactory({});
+    m_wayland.setForeignDisplaySource(nullptr);
+  }
+}
+
+bool X11ShellBackend::connect(std::string& error) {
+  if (!m_x11.connect(nullptr, error)) {
+    return false;
+  }
+  m_wayland.setForeignDisplaySource(this);
+  setForeignLayerSurfaceFactory([this](LayerSurfaceConfig config) { return createLayerSurface(std::move(config)); });
+  m_installed = true;
+  m_x11.setMonitorsChangedCallback([this] {
+    publishOutputs();
+    for (X11LayerSurface* surface : m_surfaces) {
+      surface->x11Surface().syncMonitor();
+    }
+  });
+  publishOutputs();
+  return true;
+}
+
+wl_output* X11ShellBackend::outputFor(std::uint32_t monitorId) {
+  auto& identity = m_outputIdentities[monitorId];
+  if (identity == nullptr) {
+    identity = std::make_unique<OutputIdentity>(OutputIdentity{.monitorId = monitorId});
+  }
+  return reinterpret_cast<wl_output*>(identity.get());
+}
+
+std::optional<std::uint32_t> X11ShellBackend::monitorFor(wl_output* output) const {
+  for (const auto& [monitorId, identity] : m_outputIdentities) {
+    if (reinterpret_cast<wl_output*>(identity.get()) == output) {
+      return monitorId;
+    }
+  }
+  return std::nullopt;
+}
+
+void X11ShellBackend::publishOutputs() {
+  const float scale = m_x11.uiScale() > 0.0F ? m_x11.uiScale() : 1.0F;
+  std::vector<WaylandOutput> outputs;
+  outputs.reserve(m_x11.monitors().size());
+  for (const X11Monitor& monitor : m_x11.monitors()) {
+    WaylandOutput out;
+    out.name = monitor.id;
+    out.interfaceName = "x11-randr-monitor";
+    out.connectorName = monitor.name;
+    out.description =
+        std::format("{} ({}x{} at {:.0f} Hz, X11)", monitor.name, monitor.width, monitor.height, monitor.refreshHz);
+    out.version = 4;
+    out.output = outputFor(monitor.id);
+    out.scale = std::max(1, static_cast<std::int32_t>(std::lround(scale)));
+    out.width = static_cast<std::int32_t>(monitor.width);
+    out.height = static_cast<std::int32_t>(monitor.height);
+    out.logicalWidth = static_cast<std::int32_t>(std::lround(static_cast<float>(monitor.width) / scale));
+    out.logicalHeight = static_cast<std::int32_t>(std::lround(static_cast<float>(monitor.height) / scale));
+    out.logicalX = static_cast<std::int32_t>(std::lround(static_cast<float>(monitor.x) / scale));
+    out.logicalY = static_cast<std::int32_t>(std::lround(static_cast<float>(monitor.y) / scale));
+    out.done = true;
+    out.configuredScaleNumerator =
+        static_cast<std::int32_t>(std::lround(scale * static_cast<float>(wayland::kScaleNumeratorBase)));
+    outputs.push_back(std::move(out));
+  }
+  // Primary monitor first: shell code that falls back to "the first output" then picks it.
+  std::ranges::stable_sort(outputs, [this](const WaylandOutput& a, const WaylandOutput& b) {
+    const X11Monitor* primary = m_x11.primaryMonitor();
+    const bool aPrimary = primary != nullptr && a.name == primary->id;
+    const bool bPrimary = primary != nullptr && b.name == primary->id;
+    return aPrimary && !bPrimary;
+  });
+  m_wayland.setForeignOutputs(std::move(outputs));
+}
+
+std::unique_ptr<ShellLayerSurface> X11ShellBackend::createLayerSurface(LayerSurfaceConfig config) {
+  return std::make_unique<X11LayerSurface>(*this, std::move(config));
+}
+
+void X11ShellBackend::registerSurface(X11LayerSurface& surface) { m_surfaces.push_back(&surface); }
+
+void X11ShellBackend::unregisterSurface(X11LayerSurface& surface) {
+  std::erase(m_surfaces, &surface);
+  wl_surface* identity = surface.wlSurface();
+  m_wayland.unregisterSurface(identity);
+  if (m_pointerSurface == identity) {
+    m_pointerSurface = nullptr;
+  }
+  if (m_keyboardSurface == identity) {
+    m_keyboardSurface = nullptr;
+  }
+}
+
+void X11ShellBackend::attachSurfaceToOutput(X11LayerSurface& surface, wl_output* output) {
+  m_wayland.registerSurfaceOutput(surface.wlSurface(), output);
+}
+
+X11LayerSurface* X11ShellBackend::surfaceFor(wl_surface* identity) const {
+  for (X11LayerSurface* surface : m_surfaces) {
+    if (surface->wlSurface() == identity) {
+      return surface;
+    }
+  }
+  return nullptr;
+}
+
+void X11ShellBackend::onSurfacePointer(X11LayerSurface& surface, const PointerEvent& event) {
+  PointerEvent routed = event;
+  routed.surface = surface.wlSurface();
+  routed.serial = ++m_serial;
+  switch (event.type) {
+  case PointerEvent::Type::Enter:
+    m_pointerSurface = routed.surface;
+    break;
+  case PointerEvent::Type::Leave:
+    if (m_pointerSurface == routed.surface) {
+      m_pointerSurface = nullptr;
+    }
+    break;
+  default:
+    break;
+  }
+  if (event.type != PointerEvent::Type::Leave) {
+    m_pointerX = routed.sx;
+    m_pointerY = routed.sy;
+  }
+  m_wayland.dispatchForeignPointerEvent(routed);
+}
+
+void X11ShellBackend::onSurfaceKey(X11LayerSurface& surface, const KeyboardEvent& event) {
+  ++m_serial;
+  if (m_keyboardSurface == nullptr) {
+    // Exclusive surfaces receive keys through a grab, which has no FocusIn.
+    m_keyboardSurface = surface.wlSurface();
+  }
+  m_wayland.dispatchForeignKeyboardEvent(event);
+}
+
+void X11ShellBackend::onSurfaceFocus(X11LayerSurface& surface, bool focused) {
+  wl_surface* identity = surface.wlSurface();
+  if (focused) {
+    if (m_keyboardSurface != nullptr && m_keyboardSurface != identity) {
+      m_wayland.dispatchForeignKeyboardFocus(m_keyboardSurface, false);
+    }
+    m_keyboardSurface = identity;
+  } else if (m_keyboardSurface == identity) {
+    m_keyboardSurface = nullptr;
+  } else {
+    return;
+  }
+  m_wayland.dispatchForeignKeyboardFocus(identity, focused);
+}
+
+std::vector<std::string> X11ShellBackend::keyboardLayoutNames() const {
+  std::string current = m_x11.currentKeyboardLayoutName();
+  if (current.empty()) {
+    return {};
+  }
+  return {std::move(current)};
+}
+
+void X11ShellBackend::setCursorShape(std::uint32_t /*serial*/, std::uint32_t shape) {
+  if (X11LayerSurface* surface = surfaceFor(m_pointerSurface); surface != nullptr) {
+    surface->x11Surface().setCursorShape(shape);
+  }
+}
+
+void X11ShellBackend::hideCursor(std::uint32_t /*serial*/) {
+  // Not implemented on X11 yet: needs an empty cursor (XFixesHideCursor would hide it on every window).
+  kLog.debug("hideCursor is not supported on X11");
+}

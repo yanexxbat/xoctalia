@@ -1,0 +1,84 @@
+#pragma once
+
+#include "shell/surface/shell_layer_surface.h"
+#include "wayland/wayland_connection.h"
+#include "x11/x11_connection.h"
+
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+class X11LayerSurface;
+struct KeyboardEvent;
+struct PointerEvent;
+
+// Runs the shell on an X server. Owns the X11 connection and presents it to the shell through the unconnected
+// WaylandConnection (ForeignDisplaySource): RandR monitors become WaylandOutput records, X11 windows become
+// ShellLayerSurfaces, and their input reaches the shell's existing pointer and keyboard callbacks. The wl_output* and
+// wl_surface* values handed out are opaque identities (addresses of objects owned here), never Wayland objects.
+class X11ShellBackend final : public ForeignDisplaySource {
+public:
+  explicit X11ShellBackend(WaylandConnection& wayland);
+  ~X11ShellBackend() override;
+
+  X11ShellBackend(const X11ShellBackend&) = delete;
+  X11ShellBackend& operator=(const X11ShellBackend&) = delete;
+
+  // Connects to $DISPLAY, installs itself on the WaylandConnection and publishes the monitors.
+  bool connect(std::string& error);
+
+  [[nodiscard]] X11Connection& connection() noexcept { return m_x11; }
+  [[nodiscard]] PollSource& pollSource() noexcept { return m_x11; }
+
+  // Output identities.
+  [[nodiscard]] wl_output* outputFor(std::uint32_t monitorId);
+  [[nodiscard]] std::optional<std::uint32_t> monitorFor(wl_output* output) const;
+
+  std::unique_ptr<ShellLayerSurface> createLayerSurface(LayerSurfaceConfig config);
+
+  // Called by X11LayerSurface.
+  void registerSurface(X11LayerSurface& surface);
+  void unregisterSurface(X11LayerSurface& surface);
+  void attachSurfaceToOutput(X11LayerSurface& surface, wl_output* output);
+  void onSurfacePointer(X11LayerSurface& surface, const PointerEvent& event);
+  void onSurfaceKey(X11LayerSurface& surface, const KeyboardEvent& event);
+  void onSurfaceFocus(X11LayerSurface& surface, bool focused);
+
+  // ForeignDisplaySource
+  [[nodiscard]] wl_surface* lastPointerSurface() const noexcept override { return m_pointerSurface; }
+  [[nodiscard]] wl_surface* lastKeyboardSurface() const noexcept override { return m_keyboardSurface; }
+  [[nodiscard]] std::uint32_t keyboardModifiers() const noexcept override { return m_x11.keyModifiers(); }
+  [[nodiscard]] bool hasPointerPosition() const noexcept override { return m_pointerSurface != nullptr; }
+  [[nodiscard]] double lastPointerX() const noexcept override { return m_pointerX; }
+  [[nodiscard]] double lastPointerY() const noexcept override { return m_pointerY; }
+  [[nodiscard]] std::uint32_t lastInputSerial() const noexcept override { return m_serial; }
+  [[nodiscard]] std::string currentKeyboardLayoutName() const override { return m_x11.currentKeyboardLayoutName(); }
+  [[nodiscard]] std::vector<std::string> keyboardLayoutNames() const override;
+  [[nodiscard]] WaylandSeat::LockKeysState lockKeysState() const override { return {}; }
+  [[nodiscard]] double userIdleSeconds() const noexcept override { return 0.0; }
+  void setCursorShape(std::uint32_t serial, std::uint32_t shape) override;
+  void hideCursor(std::uint32_t serial) override;
+
+private:
+  struct OutputIdentity {
+    std::uint32_t monitorId = 0;
+  };
+
+  void publishOutputs();
+  [[nodiscard]] X11LayerSurface* surfaceFor(wl_surface* identity) const;
+
+  WaylandConnection& m_wayland;
+  X11Connection m_x11;
+  // Kept for the backend's lifetime: a key must not be reused for another monitor while stale copies exist.
+  std::unordered_map<std::uint32_t, std::unique_ptr<OutputIdentity>> m_outputIdentities;
+  std::vector<X11LayerSurface*> m_surfaces;
+  wl_surface* m_pointerSurface = nullptr;
+  wl_surface* m_keyboardSurface = nullptr;
+  double m_pointerX = 0.0;
+  double m_pointerY = 0.0;
+  std::uint32_t m_serial = 0;
+  bool m_installed = false;
+};

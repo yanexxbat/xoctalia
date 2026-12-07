@@ -1,5 +1,6 @@
 #pragma once
 
+#include "shell/surface/shell_layer_surface.h"
 #include "wayland/surface.h"
 
 #include <cstdint>
@@ -11,83 +12,79 @@
 class BackgroundEffectGlobals;
 class LayerShell;
 struct ext_background_effect_surface_v1;
-struct wl_output;
-struct zwlr_layer_surface_v1;
 
-enum class LayerShellLayer : std::uint32_t {
-  Background = 0,
-  Bottom = 1,
-  Top = 2,
-  Overlay = 3,
-};
-
-enum class LayerShellKeyboard : std::uint32_t {
-  None = 0,
-  Exclusive = 1,
-  OnDemand = 2,
-};
-
-LayerShellLayer layerShellLayerFromConfig(std::string_view layer);
-
-namespace LayerShellAnchor {
-  inline constexpr std::uint32_t Top = 1;
-  inline constexpr std::uint32_t Bottom = 2;
-  inline constexpr std::uint32_t Left = 4;
-  inline constexpr std::uint32_t Right = 8;
-} // namespace LayerShellAnchor
-
-struct LayerSurfaceConfig {
-  std::string nameSpace = "noctalia";
-  LayerShellLayer layer = LayerShellLayer::Top;
-  std::uint32_t anchor = 0;
-  std::uint32_t width = 0;
-  std::uint32_t height = 0;
-  std::int32_t exclusiveZone = 0;
-  std::int32_t marginTop = 0;
-  std::int32_t marginRight = 0;
-  std::int32_t marginBottom = 0;
-  std::int32_t marginLeft = 0;
-  LayerShellKeyboard keyboard = LayerShellKeyboard::None;
-  std::uint32_t defaultWidth = 1920;
-  std::uint32_t defaultHeight = 0;
-  bool prewarmBlur = false;
-};
-
-class LayerSurface : public Surface {
+// The ShellLayerSurface overrides that only forward to Surface keep shell code that holds a ShellLayerSurface on the
+// exact Wayland code path.
+class LayerSurface : public Surface, public ShellLayerSurface {
 public:
   LayerSurface(WaylandConnection& connection, LayerSurfaceConfig config);
   ~LayerSurface() override;
 
   bool initialize() override;
-  bool initialize(wl_output* output);
-  zwlr_layer_surface_v1* layerSurface() const noexcept { return m_layerSurface; }
+  bool initialize(wl_output* output) override;
+  zwlr_layer_surface_v1* layerSurface() const noexcept override { return m_layerSurface; }
+
+  // Same std::function types in both bases.
+  using ConfigureCallback = ShellLayerSurface::ConfigureCallback;
+  using PrepareFrameCallback = ShellLayerSurface::PrepareFrameCallback;
+  using UpdateCallback = ShellLayerSurface::UpdateCallback;
+  using FrameTickCallback = ShellLayerSurface::FrameTickCallback;
+  using FirstFrameGate = ShellLayerSurface::FirstFrameGate;
+
+  // ShellLayerSurface: Surface forwards
+  bool isRunning() const noexcept override { return Surface::isRunning(); }
+  void setConfigureCallback(ConfigureCallback callback) override { Surface::setConfigureCallback(std::move(callback)); }
+  void setPrepareFrameCallback(PrepareFrameCallback callback) override {
+    Surface::setPrepareFrameCallback(std::move(callback));
+  }
+  void setUpdateCallback(UpdateCallback callback) override { Surface::setUpdateCallback(std::move(callback)); }
+  void setFrameTickCallback(FrameTickCallback callback) override { Surface::setFrameTickCallback(std::move(callback)); }
+  void holdFirstFrameUntil(FirstFrameGate gate) override { Surface::holdFirstFrameUntil(std::move(gate)); }
+  void setAnimationManager(AnimationManager* manager) noexcept override { Surface::setAnimationManager(manager); }
+  void setSceneRoot(Node* root) override { Surface::setSceneRoot(root); }
+  void setRenderContext(RenderContext* context) override { Surface::setRenderContext(context); }
+  void setOverlayNode(Node* node) override { Surface::setOverlayNode(node); }
+  RenderContext* renderContext() const noexcept override { return Surface::renderContext(); }
+  RenderTarget& renderTarget() noexcept override { return Surface::renderTarget(); }
+  void requestUpdate() override { Surface::requestUpdate(); }
+  void requestUpdateOnly() override { Surface::requestUpdateOnly(); }
+  void requestLayout() override { Surface::requestLayout(); }
+  void requestRedraw() override { Surface::requestRedraw(); }
+  void requestFrameTick() override { Surface::requestFrameTick(); }
+  void renderNow() override { Surface::renderNow(); }
+  void discardPendingFrameCallback() override { Surface::discardPendingFrameCallback(); }
+  wl_surface* wlSurface() const noexcept override { return Surface::wlSurface(); }
+  std::uint32_t width() const noexcept override { return Surface::width(); }
+  std::uint32_t height() const noexcept override { return Surface::height(); }
+  void setInputRegion(const std::vector<InputRect>& rects) override { Surface::setInputRegion(rects); }
+  void setOpaque(bool opaque) override { Surface::setOpaque(opaque); }
 
   // Requests a new surface size from the compositor. The compositor will
   // respond with a configure event, which triggers the configure callback.
-  void requestSize(std::uint32_t width, std::uint32_t height);
+  void requestSize(std::uint32_t width, std::uint32_t height) override;
   // Re-anchors the surface and sets its requested size in one commit. A 0 extent must be paired
   // with anchors on both edges of that axis, as layer-shell requires.
-  void setAnchorAndSize(std::uint32_t anchor, std::uint32_t width, std::uint32_t height);
-  void setLayer(LayerShellLayer layer);
-  void setMargins(std::int32_t top, std::int32_t right, std::int32_t bottom, std::int32_t left);
-  void setExclusiveZone(std::int32_t exclusiveZone);
-  void setClickThrough(bool clickThrough);
-  void setKeyboardInteractivity(LayerShellKeyboard mode);
-  void setClosedCallback(std::function<void()> callback);
+  void setAnchorAndSize(std::uint32_t anchor, std::uint32_t width, std::uint32_t height) override;
+  void setLayer(LayerShellLayer layer) override;
+  void setMargins(std::int32_t top, std::int32_t right, std::int32_t bottom, std::int32_t left) override;
+  void setExclusiveZone(std::int32_t exclusiveZone) override;
+  void setClickThrough(bool clickThrough) override;
+  void setKeyboardInteractivity(LayerShellKeyboard mode) override;
+  void setClosedCallback(std::function<void()> callback) override;
   // Asks the compositor to blur what lies behind rects (surface-local) when it supports blur. Empty rects mean no
   // blur while the shell keeps owning it, so compositor blur rules stay out.
-  void setBlurRegion(const std::vector<InputRect>& rects);
+  void setBlurRegion(const std::vector<InputRect>& rects) override;
   // Gives blur back to the compositor: its blur rules apply to the surface again. Only for compositor blur turned off.
-  void releaseBlurEffect();
+  void releaseBlurEffect() override;
   // True when any rect covers at least one pixel of a `width` x `height` surface.
   // Rects are surface-local, so they may legitimately sit partly or fully outside.
   static bool regionIntersectsBounds(const std::vector<InputRect>& rects, std::uint32_t width, std::uint32_t height);
-  LayerShellKeyboard keyboardInteractivity() const noexcept { return m_config.keyboard; }
-  std::uint32_t anchor() const noexcept { return m_config.anchor; }
-  std::int32_t marginTop() const noexcept { return m_config.marginTop; }
-  std::int32_t marginRight() const noexcept { return m_config.marginRight; }
-  std::int32_t marginBottom() const noexcept { return m_config.marginBottom; }
-  std::int32_t marginLeft() const noexcept { return m_config.marginLeft; }
+  LayerShellKeyboard keyboardInteractivity() const noexcept override { return m_config.keyboard; }
+  std::uint32_t anchor() const noexcept override { return m_config.anchor; }
+  std::int32_t marginTop() const noexcept override { return m_config.marginTop; }
+  std::int32_t marginRight() const noexcept override { return m_config.marginRight; }
+  std::int32_t marginBottom() const noexcept override { return m_config.marginBottom; }
+  std::int32_t marginLeft() const noexcept override { return m_config.marginLeft; }
 
   static void handleConfigure(
       void* data, zwlr_layer_surface_v1* layerSurface, std::uint32_t serial, std::uint32_t width, std::uint32_t height
