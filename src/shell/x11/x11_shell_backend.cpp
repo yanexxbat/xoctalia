@@ -42,6 +42,14 @@ bool X11ShellBackend::connect(std::string& error) {
   setForeignLayerSurfaceFactory([this](LayerSurfaceConfig config) { return createLayerSurface(std::move(config)); });
   setForeignPopupWindowFactory([this] { return createPopupWindow(); });
   m_installed = true;
+  m_x11.setKeyboardStateCallback([this](bool layoutChanged, bool modifiersChanged) {
+    if (modifiersChanged) {
+      m_wayland.dispatchForeignKeyboardModifiers(m_x11.keyModifiers());
+    }
+    if (layoutChanged) {
+      m_wayland.dispatchForeignKeyboardLayoutChange();
+    }
+  });
   m_x11.setMonitorsChangedCallback([this] {
     publishOutputs();
     for (X11ShellWindow* surface : std::vector<X11ShellWindow*>(m_surfaces)) {
@@ -130,6 +138,20 @@ X11PopupSurface* X11ShellBackend::popupFor(xdg_surface* identity) const {
     }
   }
   return nullptr;
+}
+
+X11LayerSurface* X11ShellBackend::backgroundSurfaceFor(std::uint32_t monitorId) const {
+  X11LayerSurface* found = nullptr;
+  for (X11ShellWindow* window : m_surfaces) {
+    auto* layer = dynamic_cast<X11LayerSurface*>(window);
+    if (layer != nullptr
+        && layer->layer() == LayerShellLayer::Background
+        && layer->x11Surface().window() != XCB_WINDOW_NONE
+        && layer->x11Surface().monitorId() == monitorId) {
+      found = layer;
+    }
+  }
+  return found;
 }
 
 void X11ShellBackend::registerSurface(X11ShellWindow& surface) {
@@ -265,13 +287,7 @@ WaylandSeat::LockKeysState X11ShellBackend::lockKeysState() const {
   return {.capsLock = keys.capsLock, .numLock = keys.numLock, .scrollLock = keys.scrollLock};
 }
 
-std::vector<std::string> X11ShellBackend::keyboardLayoutNames() const {
-  std::string current = m_x11.currentKeyboardLayoutName();
-  if (current.empty()) {
-    return {};
-  }
-  return {std::move(current)};
-}
+std::vector<std::string> X11ShellBackend::keyboardLayoutNames() const { return m_x11.keyboardLayoutNames(); }
 
 void X11ShellBackend::setCursorShape(std::uint32_t /*serial*/, std::uint32_t shape) {
   if (X11ShellWindow* surface = surfaceFor(m_pointerSurface); surface != nullptr) {
@@ -280,6 +296,7 @@ void X11ShellBackend::setCursorShape(std::uint32_t /*serial*/, std::uint32_t sha
 }
 
 void X11ShellBackend::hideCursor(std::uint32_t /*serial*/) {
-  // Not implemented on X11 yet: needs an empty cursor (XFixesHideCursor would hide it on every window).
-  kLog.debug("hideCursor is not supported on X11");
+  if (X11ShellWindow* surface = surfaceFor(m_pointerSurface); surface != nullptr) {
+    m_x11.hideCursor(surface->x11Surface().window());
+  }
 }

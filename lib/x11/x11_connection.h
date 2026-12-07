@@ -155,6 +155,10 @@ public:
   // Keyboard.
   [[nodiscard]] std::uint32_t keyModifiers() const noexcept;
   [[nodiscard]] std::string currentKeyboardLayoutName() const;
+  [[nodiscard]] std::vector<std::string> keyboardLayoutNames() const;
+  // XKB state changes: the active layout (group) or the keymap changed, and/or the modifier mask changed.
+  using KeyboardStateCallback = std::function<void(bool layoutChanged, bool modifiersChanged)>;
+  void setKeyboardStateCallback(KeyboardStateCallback callback) { m_keyboardStateCallback = std::move(callback); }
   // Lock key LEDs from the XKB state (caps, num, scroll).
   struct LockKeys {
     bool capsLock = false;
@@ -165,6 +169,8 @@ public:
 
   // Cursor by wp_cursor_shape_device_v1 shape value (1 = default, 4 = pointer, 9 = text, ...).
   void setCursor(xcb_window_t window, std::uint32_t shape);
+  // Invisible cursor over the window until the next setCursor().
+  void hideCursor(xcb_window_t window);
 
   // Property helpers (synchronous; for startup and IPC reads, not per-frame paths).
   [[nodiscard]] std::optional<std::string> getStringProperty(xcb_window_t window, xcb_atom_t property);
@@ -253,6 +259,7 @@ private:
   xkb_compose_state* m_composeState = nullptr;
   std::int32_t m_coreKeyboardId = -1;
   std::vector<bool> m_keysDown;
+  KeyboardStateCallback m_keyboardStateCallback;
 
   // Pointer (XInput2 smooth scrolling)
   std::vector<ScrollValuator> m_scrollValuators;

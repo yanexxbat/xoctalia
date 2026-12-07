@@ -83,7 +83,16 @@ bool X11LayerSurface::initialize(wl_output* output) {
   }
   m_output = m_backend.outputFor(*monitorId);
   m_backend.attachSurfaceToOutput(*this, m_output);
-  return m_surface.initialize(*monitorId);
+  if (!m_surface.initialize(*monitorId)) {
+    return false;
+  }
+  if (m_config.layer == LayerShellLayer::Bottom) {
+    // Both Background and Bottom map to the Desktop role; keep Bottom (desktop widgets) above the wallpaper.
+    if (X11LayerSurface* background = m_backend.backgroundSurfaceFor(*monitorId); background != nullptr) {
+      m_surface.setStackAboveSibling(background->x11Surface().window());
+    }
+  }
+  return true;
 }
 
 zwlr_layer_surface_v1* X11LayerSurface::layerSurface() const noexcept {

@@ -650,6 +650,19 @@ X11Connection::LockKeys X11Connection::lockKeys() const {
   return {.capsLock = led(XKB_LED_NAME_CAPS), .numLock = led(XKB_LED_NAME_NUM), .scrollLock = led(XKB_LED_NAME_SCROLL)};
 }
 
+std::vector<std::string> X11Connection::keyboardLayoutNames() const {
+  std::vector<std::string> names;
+  if (m_xkbKeymap == nullptr) {
+    return names;
+  }
+  const xkb_layout_index_t count = xkb_keymap_num_layouts(m_xkbKeymap);
+  for (xkb_layout_index_t i = 0; i < count; ++i) {
+    const char* name = xkb_keymap_layout_get_name(m_xkbKeymap, i);
+    names.emplace_back(name != nullptr ? name : "");
+  }
+  return names;
+}
+
 std::string X11Connection::currentKeyboardLayoutName() const {
   if (m_xkbKeymap == nullptr || m_xkbState == nullptr) {
     return {};
@@ -974,6 +987,33 @@ void X11Connection::setCursor(xcb_window_t window, std::uint32_t shape) {
   const std::uint32_t value = cursorIt->second;
   xcb_change_window_attributes(m_xcb, window, XCB_CW_CURSOR, &value);
   m_windowCursorShape[window] = shape;
+}
+
+void X11Connection::hideCursor(xcb_window_t window) {
+  if (m_xcb == nullptr || window == XCB_WINDOW_NONE) {
+    return;
+  }
+  constexpr std::uint32_t kHiddenShape = 0xFFFFFFFFU; // not a cursor-shape value; caches the blank cursor
+  auto it = m_cursors.find(kHiddenShape);
+  if (it == m_cursors.end()) {
+    // A 1x1 cursor whose mask is empty: nothing is drawn.
+    const xcb_pixmap_t pixmap = xcb_generate_id(m_xcb);
+    xcb_create_pixmap(m_xcb, 1, pixmap, root(), 1, 1);
+    const xcb_gcontext_t gc = xcb_generate_id(m_xcb);
+    const std::uint32_t foreground = 0;
+    xcb_create_gc(m_xcb, gc, pixmap, XCB_GC_FOREGROUND, &foreground);
+    const xcb_rectangle_t rect{.x = 0, .y = 0, .width = 1, .height = 1};
+    xcb_poly_fill_rectangle(m_xcb, pixmap, gc, 1, &rect);
+    const xcb_cursor_t cursor = xcb_generate_id(m_xcb);
+    xcb_create_cursor(m_xcb, cursor, pixmap, pixmap, 0, 0, 0, 0, 0, 0, 0, 0);
+    xcb_free_gc(m_xcb, gc);
+    xcb_free_pixmap(m_xcb, pixmap);
+    it = m_cursors.emplace(kHiddenShape, cursor).first;
+  }
+  const std::uint32_t value = it->second;
+  xcb_change_window_attributes(m_xcb, window, XCB_CW_CURSOR, &value);
+  m_windowCursorShape[window] = kHiddenShape;
+  flush();
 }
 
 std::optional<std::string> X11Connection::getStringProperty(xcb_window_t window, xcb_atom_t property) {
@@ -1485,19 +1525,32 @@ void X11Connection::handleXkbEvent(xcb_generic_event_t* event) {
     const auto* ev = reinterpret_cast<const xcb_xkb_new_keyboard_notify_event_t*>(event);
     if ((ev->changed & XCB_XKB_NKN_DETAIL_KEYCODES) != 0) {
       reloadKeymap();
+      if (m_keyboardStateCallback) {
+        m_keyboardStateCallback(true, false);
+      }
     }
     break;
   }
   case XCB_XKB_MAP_NOTIFY:
     reloadKeymap();
+    if (m_keyboardStateCallback) {
+      m_keyboardStateCallback(true, false);
+    }
     break;
   case XCB_XKB_STATE_NOTIFY: {
     const auto* ev = reinterpret_cast<const xcb_xkb_state_notify_event_t*>(event);
     if (m_xkbState != nullptr) {
+      const xkb_layout_index_t layoutBefore = xkb_state_serialize_layout(m_xkbState, XKB_STATE_LAYOUT_EFFECTIVE);
+      const std::uint32_t modifiersBefore = keyModifiers();
       xkb_state_update_mask(
           m_xkbState, ev->baseMods, ev->latchedMods, ev->lockedMods, static_cast<xkb_layout_index_t>(ev->baseGroup),
           static_cast<xkb_layout_index_t>(ev->latchedGroup), ev->lockedGroup
       );
+      const bool layoutChanged = xkb_state_serialize_layout(m_xkbState, XKB_STATE_LAYOUT_EFFECTIVE) != layoutBefore;
+      const bool modifiersChanged = keyModifiers() != modifiersBefore;
+      if ((layoutChanged || modifiersChanged) && m_keyboardStateCallback) {
+        m_keyboardStateCallback(layoutChanged, modifiersChanged);
+      }
     }
     break;
   }

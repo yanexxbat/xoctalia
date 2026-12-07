@@ -86,6 +86,7 @@ public:
   }
   [[nodiscard]] const X11Surface& x11Surface() const noexcept { return m_surface; }
   [[nodiscard]] wl_output* output() const noexcept { return m_output; }
+  [[nodiscard]] LayerShellLayer layer() const noexcept { return m_config.layer; }
 
 private:
   static X11SurfaceConfig toX11Config(const LayerSurfaceConfig& config);

@@ -413,6 +413,13 @@ void X11Surface::restack() {
   if (m_config.role == X11SurfaceRole::Normal) {
     return;
   }
+  if (m_config.role == X11SurfaceRole::Desktop && m_stackSibling != XCB_WINDOW_NONE) {
+    const std::array<std::uint32_t, 2> values = {m_stackSibling, XCB_STACK_MODE_ABOVE};
+    xcb_configure_window(
+        m_connection.xcb(), m_window, XCB_CONFIG_WINDOW_SIBLING | XCB_CONFIG_WINDOW_STACK_MODE, values.data()
+    );
+    return;
+  }
   const std::uint32_t mode = m_config.role == X11SurfaceRole::Desktop ? XCB_STACK_MODE_BELOW : XCB_STACK_MODE_ABOVE;
   xcb_configure_window(m_connection.xcb(), m_window, XCB_CONFIG_WINDOW_STACK_MODE, &mode);
 }
@@ -488,6 +495,14 @@ void X11Surface::setMargins(std::int32_t top, std::int32_t right, std::int32_t b
 void X11Surface::setFixedGeometry(std::int32_t x, std::int32_t y, std::uint32_t width, std::uint32_t height) {
   m_fixedGeometry = PixelGeometry{.x = x, .y = y, .width = std::max(width, 1U), .height = std::max(height, 1U)};
   applyGeometry();
+}
+
+void X11Surface::setStackAboveSibling(xcb_window_t sibling) {
+  m_stackSibling = sibling;
+  if (m_window != XCB_WINDOW_NONE) {
+    restack();
+    m_connection.flush();
+  }
 }
 
 void X11Surface::reacquireKeyboardGrab() {

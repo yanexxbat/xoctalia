@@ -1,5 +1,7 @@
 #include "ipc/ipc_client.h"
 
+#include "core/session_display.h"
+
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -21,10 +23,7 @@ namespace {
     if (runtime == nullptr || runtime[0] == '\0') {
       return {};
     }
-    const char* display = std::getenv("WAYLAND_DISPLAY");
-    if (display == nullptr || display[0] == '\0') {
-      display = "wayland-0";
-    }
+    const std::string display = sessionDisplayName();
     return std::string(runtime) + "/noctalia-" + display + ".sock";
   }
 

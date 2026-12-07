@@ -147,6 +147,9 @@ public:
   // exclusive zone): window type, state and stacking follow. Switching to or from a managed role needs a new window
   // and is refused (returns false).
   bool setRole(X11SurfaceRole role);
+  // Desktop-role windows normally go to the very bottom of the stack; with a sibling set they stay directly above it
+  // instead (desktop widgets above the wallpaper). Applied now and on every later restack.
+  void setStackAboveSibling(xcb_window_t sibling);
 
   [[nodiscard]] RenderTarget& renderTarget() noexcept { return m_renderTarget; }
   [[nodiscard]] RenderContext* renderContext() const noexcept { return m_renderContext; }
@@ -256,6 +259,7 @@ private:
   bool m_holdFirstFrameForPendingContent = true;
   std::uint64_t m_renderCount = 0;
   std::optional<PixelGeometry> m_fixedGeometry;
+  xcb_window_t m_stackSibling = XCB_WINDOW_NONE;
   std::function<bool()> m_firstFrameGate;
   std::optional<std::chrono::steady_clock::time_point> m_pendingContentDeadline;
   Timer m_pendingContentTimer;

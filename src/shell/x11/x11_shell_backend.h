@@ -62,6 +62,8 @@ public:
   // Popup parents, by the identities X11LayerSurface::layerSurface() and X11PopupSurface::xdgSurface() hand out.
   [[nodiscard]] X11LayerSurface* layerSurfaceFor(zwlr_layer_surface_v1* identity) const;
   [[nodiscard]] X11PopupSurface* popupFor(xdg_surface* identity) const;
+  // The topmost Background-layer surface (wallpaper) on a monitor, if any.
+  [[nodiscard]] X11LayerSurface* backgroundSurfaceFor(std::uint32_t monitorId) const;
 
   // Called by X11LayerSurface and X11PopupSurface.
   void registerSurface(X11ShellWindow& surface);

@@ -1,6 +1,7 @@
 #include "app/single_instance_lock.h"
 
 #include "core/log.h"
+#include "core/session_display.h"
 
 #include <cerrno>
 #include <cstdlib>
@@ -58,9 +59,6 @@ std::string SingleInstanceLock::resolveLockPath() {
   if (runtime == nullptr || runtime[0] == '\0') {
     runtime = "/tmp";
   }
-  const char* display = std::getenv("WAYLAND_DISPLAY");
-  if (display == nullptr || display[0] == '\0') {
-    display = "wayland-0";
-  }
+  const std::string display = sessionDisplayName();
   return std::string(runtime) + "/noctalia-" + display + ".lock";
 }
