@@ -2,6 +2,8 @@
 
 #include "core/input/input_events.h"
 #include "core/log.h"
+#include "shell/wayland/shell_globals.h"
+#include "shell/x11/x11_idle_notifier.h"
 #include "shell/x11/x11_layer_surface.h"
 #include "shell/x11/x11_popup_surface.h"
 #include "shell/x11/x11_shell_window.h"
@@ -24,6 +26,10 @@ X11ShellBackend::X11ShellBackend(WaylandConnection& wayland) : m_wayland(wayland
 
 X11ShellBackend::~X11ShellBackend() {
   m_toplevels.reset();
+  if (m_idleNotifier != nullptr) {
+    m_wayland.extension<ShellGlobals>().setForeignIdleNotifier(nullptr);
+    m_idleNotifier.reset();
+  }
   if (m_outsideClickListener != 0) {
     m_x11.removeGlobalButtonListener(m_outsideClickListener);
   }
@@ -41,6 +47,8 @@ bool X11ShellBackend::connect(std::string& error) {
   m_wayland.setForeignDisplaySource(this);
   setForeignLayerSurfaceFactory([this](LayerSurfaceConfig config) { return createLayerSurface(std::move(config)); });
   setForeignPopupWindowFactory([this] { return createPopupWindow(); });
+  m_idleNotifier = std::make_unique<X11IdleNotifier>(m_x11);
+  m_wayland.extension<ShellGlobals>().setForeignIdleNotifier(m_idleNotifier.get());
   m_installed = true;
   m_x11.setKeyboardStateCallback([this](bool layoutChanged, bool modifiersChanged) {
     if (modifiersChanged) {
@@ -114,6 +122,12 @@ void X11ShellBackend::publishOutputs() {
 
 std::unique_ptr<ShellLayerSurface> X11ShellBackend::createLayerSurface(LayerSurfaceConfig config) {
   return std::make_unique<X11LayerSurface>(*this, std::move(config));
+}
+
+void X11ShellBackend::setIdleInhibited(bool inhibited) {
+  if (m_idleNotifier != nullptr) {
+    m_idleNotifier->setInhibited(inhibited);
+  }
 }
 
 void X11ShellBackend::attachToplevels(WaylandToplevels& model) {

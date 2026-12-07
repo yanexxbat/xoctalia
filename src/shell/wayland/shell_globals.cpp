@@ -92,7 +92,32 @@ void ShellGlobals::notifyIdleCapabilitiesReady() {
   m_idleCapabilitiesReadyCallback();
 }
 
+bool ShellGlobals::canCreateIdleNotifications() const noexcept {
+  return m_foreignIdleNotifier != nullptr || (m_idleNotifier != nullptr && m_connection.seat() != nullptr);
+}
+
+void ShellGlobals::addIdleNotificationListener(
+    ext_idle_notification_v1* notification, const ext_idle_notification_v1_listener* listener, void* data
+) const {
+  if (m_foreignIdleNotifier != nullptr) {
+    m_foreignIdleNotifier->setListener(notification, listener, data);
+    return;
+  }
+  ext_idle_notification_v1_add_listener(notification, listener, data);
+}
+
+void ShellGlobals::destroyIdleNotification(ext_idle_notification_v1* notification) const {
+  if (m_foreignIdleNotifier != nullptr) {
+    m_foreignIdleNotifier->destroyNotification(notification);
+    return;
+  }
+  ext_idle_notification_v1_destroy(notification);
+}
+
 ext_idle_notification_v1* ShellGlobals::createIdleNotification(std::uint32_t timeoutMs) const {
+  if (m_foreignIdleNotifier != nullptr) {
+    return m_foreignIdleNotifier->createNotification(timeoutMs, true);
+  }
   wl_seat* const seat = m_connection.seat();
   if (m_idleNotifier == nullptr || seat == nullptr) {
     return nullptr;
@@ -102,6 +127,9 @@ ext_idle_notification_v1* ShellGlobals::createIdleNotification(std::uint32_t tim
 }
 
 ext_idle_notification_v1* ShellGlobals::createInputIdleNotification(std::uint32_t timeoutMs) const {
+  if (m_foreignIdleNotifier != nullptr) {
+    return m_foreignIdleNotifier->createNotification(timeoutMs, false);
+  }
   wl_seat* const seat = m_connection.seat();
   if (m_idleNotifier == nullptr
       || seat == nullptr

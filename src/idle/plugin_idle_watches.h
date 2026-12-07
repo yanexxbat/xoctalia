@@ -51,7 +51,7 @@ private:
   };
 
   void arm(Watch& watch);
-  static void disarm(Watch& watch);
+  void disarm(Watch& watch);
   void report(Watch& watch, bool idle);
 
   WaylandConnection* m_wayland = nullptr;

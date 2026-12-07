@@ -70,7 +70,7 @@ void PluginIdleWatches::watch(
 }
 
 void PluginIdleWatches::unwatch(std::uint64_t hostId, int watchId) {
-  std::erase_if(m_watches, [hostId, watchId](auto& watch) {
+  std::erase_if(m_watches, [this, hostId, watchId](auto& watch) {
     if (watch->hostId != hostId || watch->watchId != watchId) {
       return false;
     }
@@ -80,7 +80,7 @@ void PluginIdleWatches::unwatch(std::uint64_t hostId, int watchId) {
 }
 
 void PluginIdleWatches::release(std::uint64_t hostId) {
-  std::erase_if(m_watches, [hostId](auto& watch) {
+  std::erase_if(m_watches, [this, hostId](auto& watch) {
     if (watch->hostId != hostId) {
       return false;
     }
@@ -92,7 +92,7 @@ void PluginIdleWatches::release(std::uint64_t hostId) {
 void PluginIdleWatches::arm(Watch& watch) {
   disarm(watch);
   watch.idledWhileInhibited = false;
-  if (m_wayland == nullptr || !m_shellGlobals->hasIdleNotifier() || m_wayland->seat() == nullptr) {
+  if (m_wayland == nullptr || !m_shellGlobals->hasIdleNotifier() || !m_shellGlobals->canCreateIdleNotifications()) {
     return;
   }
 
@@ -110,12 +110,12 @@ void PluginIdleWatches::arm(Watch& watch) {
     kLog.warn("failed to register plugin idle watch ({}ms)", watch.timeoutMs);
     return;
   }
-  ext_idle_notification_v1_add_listener(watch.notification, &kListener, &watch);
+  m_shellGlobals->addIdleNotificationListener(watch.notification, &kListener, &watch);
 }
 
 void PluginIdleWatches::disarm(Watch& watch) {
-  if (watch.notification != nullptr) {
-    ext_idle_notification_v1_destroy(watch.notification);
+  if (watch.notification != nullptr && m_shellGlobals != nullptr) {
+    m_shellGlobals->destroyIdleNotification(watch.notification);
     watch.notification = nullptr;
   }
 }

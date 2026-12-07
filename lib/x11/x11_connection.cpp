@@ -18,6 +18,7 @@
 #include <xcb/composite.h>
 #include <xcb/randr.h>
 #include <xcb/shape.h>
+#include <xcb/sync.h>
 #include <xcb/xcb_cursor.h>
 #include <xcb/xfixes.h>
 #include <xcb/xinput.h>
@@ -642,6 +643,176 @@ std::uint32_t X11Connection::keyModifiers() const noexcept {
   return mods;
 }
 
+bool X11Connection::initSync() {
+  if (m_syncState != 0) {
+    return m_syncState > 0;
+  }
+  m_syncState = -1;
+  if (m_xcb == nullptr) {
+    return false;
+  }
+  const xcb_query_extension_reply_t* extension = xcb_get_extension_data(m_xcb, &xcb_sync_id);
+  if (extension == nullptr || extension->present == 0) {
+    kLog.info("X SYNC extension missing: idle detection unavailable");
+    return false;
+  }
+  XcbReply<xcb_sync_initialize_reply_t> version(
+      xcb_sync_initialize_reply(m_xcb, xcb_sync_initialize(m_xcb, 3, 1), nullptr)
+  );
+  XcbReply<xcb_sync_list_system_counters_reply_t> counters(
+      xcb_sync_list_system_counters_reply(m_xcb, xcb_sync_list_system_counters(m_xcb), nullptr)
+  );
+  if (!version || !counters) {
+    return false;
+  }
+  // Walk the SYSTEMCOUNTER list by hand: each entry is counter(4) resolution(8) name_len(2) name, padded to 4 bytes.
+  // (The generated xcb iterator mis-steps over the padding on some libxcb versions.)
+  const auto* cursor =
+      reinterpret_cast<const std::uint8_t*>(xcb_sync_list_system_counters_counters_iterator(counters.get()).data);
+  const auto* end = reinterpret_cast<const std::uint8_t*>(counters.get()) + 32 + 4 * counters->length;
+  for (std::uint32_t i = 0; i < counters->counters_len && cursor + 14 <= end; ++i) {
+    std::uint32_t counter = 0;
+    std::uint16_t nameLength = 0;
+    std::memcpy(&counter, cursor, sizeof(counter));
+    std::memcpy(&nameLength, cursor + 12, sizeof(nameLength));
+    if (cursor + 14 + nameLength > end) {
+      break;
+    }
+    const std::string_view name(reinterpret_cast<const char*>(cursor + 14), nameLength);
+    kLog.debug("sync system counter \"{}\" = 0x{:x}", name, counter);
+    if (name == "IDLETIME") {
+      m_idleCounter = counter;
+    }
+    cursor += (14U + nameLength + 3U) & ~3U;
+  }
+  if (m_idleCounter == 0) {
+    kLog.info("X server has no IDLETIME counter: idle detection unavailable");
+    return false;
+  }
+  m_syncEventBase = extension->first_event;
+  m_syncState = 1;
+  return true;
+}
+
+bool X11Connection::idleWatchesAvailable() { return initSync(); }
+
+void X11Connection::armIdleAlarm(IdleWatch& watch, std::int64_t value, bool waitForInput, bool create) {
+  value = std::max<std::int64_t>(value, 0);
+  const std::uint32_t test =
+      waitForInput ? XCB_SYNC_TESTTYPE_NEGATIVE_COMPARISON : XCB_SYNC_TESTTYPE_POSITIVE_COMPARISON;
+  const auto hi = static_cast<std::uint32_t>(static_cast<std::uint64_t>(value) >> 32U);
+  const auto lo = static_cast<std::uint32_t>(static_cast<std::uint64_t>(value) & 0xFFFFFFFFU);
+  if (create) {
+    // Values in XCB_SYNC_CA_* bit order; INT64s as (hi, lo).
+    const std::array<std::uint32_t, 8> values = {
+        m_idleCounter, XCB_SYNC_VALUETYPE_ABSOLUTE, hi, lo, test, 0, 0, 1,
+    };
+    xcb_sync_create_alarm(
+        m_xcb, watch.alarm,
+        XCB_SYNC_CA_COUNTER
+            | XCB_SYNC_CA_VALUE_TYPE
+            | XCB_SYNC_CA_VALUE
+            | XCB_SYNC_CA_TEST_TYPE
+            | XCB_SYNC_CA_DELTA
+            | XCB_SYNC_CA_EVENTS,
+        values.data()
+    );
+  } else {
+    const std::array<std::uint32_t, 3> values = {hi, lo, test};
+    xcb_sync_change_alarm(m_xcb, watch.alarm, XCB_SYNC_CA_VALUE | XCB_SYNC_CA_TEST_TYPE, values.data());
+  }
+  flush();
+}
+
+std::optional<std::int64_t> X11Connection::currentIdleMs() {
+  XcbReply<xcb_sync_query_counter_reply_t> reply(
+      xcb_sync_query_counter_reply(m_xcb, xcb_sync_query_counter(m_xcb, m_idleCounter), nullptr)
+  );
+  if (!reply) {
+    return std::nullopt;
+  }
+  return (static_cast<std::int64_t>(reply->counter_value.hi) << 32) | reply->counter_value.lo;
+}
+
+std::uint64_t X11Connection::addIdleWatch(std::chrono::milliseconds timeout, IdleCallback callback) {
+  if (!initSync()) {
+    return 0;
+  }
+  auto watch = std::make_unique<IdleWatch>();
+  watch->id = m_nextIdleWatchId++;
+  watch->alarm = xcb_generate_id(m_xcb);
+  watch->timeoutMs = std::max<std::int64_t>(timeout.count(), 1);
+  watch->callback = std::move(callback);
+  IdleWatch& ref = *watch;
+  m_idleWatches.push_back(std::move(watch));
+
+  const std::int64_t idleNow = currentIdleMs().value_or(0);
+  if (idleNow >= ref.timeoutMs) {
+    // Already idle past the timeout: wait for input (alarm) or a full timeout from now (timer).
+    ref.fresh = true;
+    armIdleAlarm(ref, idleNow - 1, /*waitForInput=*/true, /*create=*/true);
+    ref.freshTimer.start(std::chrono::milliseconds(ref.timeoutMs), [this, id = ref.id] {
+      const auto it = std::ranges::find(m_idleWatches, id, [](const auto& w) { return w->id; });
+      if (it == m_idleWatches.end() || !(*it)->fresh) {
+        return;
+      }
+      IdleWatch& w = **it;
+      w.fresh = false;
+      w.idle = true; // the alarm is still waiting for input, which is now the resume signal
+      const IdleCallback cb = w.callback;
+      if (cb) {
+        cb(true);
+      }
+    });
+  } else {
+    armIdleAlarm(ref, ref.timeoutMs, /*waitForInput=*/false, /*create=*/true);
+  }
+  return ref.id;
+}
+
+void X11Connection::removeIdleWatch(std::uint64_t id) {
+  const auto it = std::ranges::find(m_idleWatches, id, [](const auto& w) { return w->id; });
+  if (it == m_idleWatches.end()) {
+    return;
+  }
+  if (m_xcb != nullptr) {
+    xcb_sync_destroy_alarm(m_xcb, (*it)->alarm);
+    flush();
+  }
+  m_idleWatches.erase(it);
+}
+
+void X11Connection::handleSyncAlarm(const xcb_generic_event_t* event) {
+  const auto* ev = reinterpret_cast<const xcb_sync_alarm_notify_event_t*>(event);
+  if (ev->state == XCB_SYNC_ALARMSTATE_DESTROYED) {
+    return;
+  }
+  const auto it = std::ranges::find(m_idleWatches, ev->alarm, [](const auto& w) { return w->alarm; });
+  if (it == m_idleWatches.end()) {
+    return;
+  }
+  IdleWatch& watch = **it;
+  if (watch.fresh) {
+    // Input before the first timeout: from now on plain IDLETIME >= timeout. Nothing was reported yet.
+    watch.fresh = false;
+    watch.freshTimer.stop();
+    armIdleAlarm(watch, watch.timeoutMs, /*waitForInput=*/false, /*create=*/false);
+    return;
+  }
+  // The alarm's test holds: flip the state, re-arm for the opposite transition, then report.
+  watch.idle = !watch.idle;
+  if (watch.idle) {
+    armIdleAlarm(watch, watch.timeoutMs - 1, /*waitForInput=*/true, /*create=*/false);
+  } else {
+    armIdleAlarm(watch, watch.timeoutMs, /*waitForInput=*/false, /*create=*/false);
+  }
+  const bool idle = watch.idle;
+  const IdleCallback callback = watch.callback; // the callback may remove the watch
+  if (callback) {
+    callback(idle);
+  }
+}
+
 X11Connection::LockKeys X11Connection::lockKeys() const {
   if (m_xkbState == nullptr) {
     return {};
@@ -1175,6 +1346,10 @@ void X11Connection::handleEvent(xcb_generic_event_t* event) {
   }
   if (m_ext.xkb && type == m_ext.xkbEventBase) {
     handleXkbEvent(event);
+    return;
+  }
+  if (m_syncState > 0 && type == m_syncEventBase + XCB_SYNC_ALARM_NOTIFY) {
+    handleSyncAlarm(event);
     return;
   }
 

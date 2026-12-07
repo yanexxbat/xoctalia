@@ -177,7 +177,7 @@ void IdleManager::reload(const IdleConfig& config) {
     destroyHeartbeat();
     return;
   }
-  if (m_wayland->seat() == nullptr) {
+  if (!m_shellGlobals->canCreateIdleNotifications()) {
     kLog.warn("cannot register idle behaviors without a Wayland seat");
     destroyHeartbeat();
     return;
@@ -199,7 +199,7 @@ std::int64_t IdleManager::liveIdleSeconds() const noexcept {
 
 void IdleManager::syncHeartbeat() {
   destroyHeartbeat();
-  if (m_wayland == nullptr || !m_shellGlobals->hasIdleNotifier() || m_wayland->seat() == nullptr) {
+  if (m_wayland == nullptr || !m_shellGlobals->hasIdleNotifier() || !m_shellGlobals->canCreateIdleNotifications()) {
     m_heartbeatCompositorIdle = false;
     return;
   }
@@ -210,13 +210,13 @@ void IdleManager::syncHeartbeat() {
     return;
   }
 
-  ext_idle_notification_v1_add_listener(m_heartbeatNotification, &kHeartbeatListener, this);
+  m_shellGlobals->addIdleNotificationListener(m_heartbeatNotification, &kHeartbeatListener, this);
   kLog.debug("registered idle heartbeat ({}ms)", kHeartbeatTimeoutMs);
 }
 
 void IdleManager::destroyHeartbeat() {
   if (m_heartbeatNotification != nullptr) {
-    ext_idle_notification_v1_destroy(m_heartbeatNotification);
+    m_shellGlobals->destroyIdleNotification(m_heartbeatNotification);
     m_heartbeatNotification = nullptr;
   }
   m_heartbeatCompositorIdle = false;
@@ -226,7 +226,7 @@ void IdleManager::clearBehaviors() {
   cancelActiveGrace(false);
   for (auto& behavior : m_behaviors) {
     if (behavior->notification != nullptr) {
-      ext_idle_notification_v1_destroy(behavior->notification);
+      m_shellGlobals->destroyIdleNotification(behavior->notification);
       behavior->notification = nullptr;
     }
   }
@@ -234,7 +234,7 @@ void IdleManager::clearBehaviors() {
 }
 
 void IdleManager::recreateBehaviorNotification(BehaviorState& behavior) {
-  if (m_wayland == nullptr || !m_shellGlobals->hasIdleNotifier() || m_wayland->seat() == nullptr) {
+  if (m_wayland == nullptr || !m_shellGlobals->hasIdleNotifier() || !m_shellGlobals->canCreateIdleNotifications()) {
     return;
   }
 
@@ -245,7 +245,7 @@ void IdleManager::recreateBehaviorNotification(BehaviorState& behavior) {
   }
 
   if (behavior.notification != nullptr) {
-    ext_idle_notification_v1_destroy(behavior.notification);
+    m_shellGlobals->destroyIdleNotification(behavior.notification);
     behavior.notification = nullptr;
   }
   behavior.notificationTimeoutMs = 0;
@@ -262,7 +262,7 @@ void IdleManager::recreateBehaviorNotification(BehaviorState& behavior) {
     return;
   }
   behavior.notificationTimeoutMs = timeoutMs;
-  ext_idle_notification_v1_add_listener(behavior.notification, &kIdleNotificationListener, &behavior);
+  m_shellGlobals->addIdleNotificationListener(behavior.notification, &kIdleNotificationListener, &behavior);
 }
 
 void IdleManager::syncBehaviorNotification(BehaviorState& behavior) {
@@ -273,7 +273,7 @@ void IdleManager::syncBehaviorNotification(BehaviorState& behavior) {
 }
 
 void IdleManager::recreateBehaviorNotifications() {
-  if (m_wayland == nullptr || !m_shellGlobals->hasIdleNotifier() || m_wayland->seat() == nullptr) {
+  if (m_wayland == nullptr || !m_shellGlobals->hasIdleNotifier() || !m_shellGlobals->canCreateIdleNotifications()) {
     return;
   }
 

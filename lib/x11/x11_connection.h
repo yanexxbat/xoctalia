@@ -2,9 +2,11 @@
 
 #include "core/input/input_events.h"
 #include "core/poll_source.h"
+#include "core/timer_manager.h"
 #include "render/native_handles.h"
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -159,6 +161,15 @@ public:
   // XKB state changes: the active layout (group) or the keymap changed, and/or the modifier mask changed.
   using KeyboardStateCallback = std::function<void(bool layoutChanged, bool modifiersChanged)>;
   void setKeyboardStateCallback(KeyboardStateCallback callback) { m_keyboardStateCallback = std::move(callback); }
+  // User idle time through the XSync IDLETIME counter, event-driven: the callback gets true once input has been idle
+  // for `timeout`, then false on the next input. Like ext-idle-notify, the watch counts from its creation: a user
+  // already idle for longer than `timeout` is reported after another `timeout` without input, not at once.
+  // Returns 0 when the server has no IDLETIME counter.
+  using IdleCallback = std::function<void(bool idle)>;
+  std::uint64_t addIdleWatch(std::chrono::milliseconds timeout, IdleCallback callback);
+  void removeIdleWatch(std::uint64_t id);
+  [[nodiscard]] bool idleWatchesAvailable();
+
   // Lock key LEDs from the XKB state (caps, num, scroll).
   struct LockKeys {
     bool capsLock = false;
@@ -260,6 +271,29 @@ private:
   std::int32_t m_coreKeyboardId = -1;
   std::vector<bool> m_keysDown;
   KeyboardStateCallback m_keyboardStateCallback;
+
+  // XSync idle watches
+  struct IdleWatch {
+    std::uint64_t id = 0;
+    std::uint32_t alarm = 0;
+    std::int64_t timeoutMs = 0;
+    bool idle = false;
+    // Created while the user was already idle past the timeout: waiting for either the next input (the alarm) or a
+    // full timeout from creation (the timer), whichever comes first.
+    bool fresh = false;
+    Timer freshTimer;
+    IdleCallback callback;
+  };
+  bool initSync();
+  // waitForInput: fire when IDLETIME drops to `value` or below (any input); otherwise when it reaches `value`.
+  void armIdleAlarm(IdleWatch& watch, std::int64_t value, bool waitForInput, bool create);
+  [[nodiscard]] std::optional<std::int64_t> currentIdleMs();
+  void handleSyncAlarm(const xcb_generic_event_t* event);
+  int m_syncState = 0; // 0 untried, 1 available, -1 unavailable
+  std::uint8_t m_syncEventBase = 0;
+  std::uint32_t m_idleCounter = 0;
+  std::vector<std::unique_ptr<IdleWatch>> m_idleWatches;
+  std::uint64_t m_nextIdleWatchId = 1;
 
   // Pointer (XInput2 smooth scrolling)
   std::vector<ScrollValuator> m_scrollValuators;

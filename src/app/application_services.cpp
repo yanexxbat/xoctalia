@@ -1078,6 +1078,11 @@ void Application::initWaylandCallbacks() {
   }
   m_idleInhibitor.initialize(m_wayland);
   m_idleInhibitor.setChangeCallback([this, shouldRefreshControlCenter] {
+#ifdef NOCTALIA_HAVE_X11
+    if (m_x11Backend != nullptr) {
+      m_x11Backend->setIdleInhibited(m_idleInhibitor.enabled());
+    }
+#endif
     if (m_configService.config().osd.kinds.caffeine) {
       m_osdOverlay.show(caffeineOsdContent(m_idleInhibitor.enabled()));
     }

@@ -17,6 +17,7 @@ class X11LayerSurface;
 class X11PopupSurface;
 class X11ShellWindow;
 class X11Toplevels;
+class X11IdleNotifier;
 class WaylandToplevels;
 struct xdg_surface;
 struct zwlr_layer_surface_v1;
@@ -55,6 +56,9 @@ public:
   void refreshOutsideClickWatch();
 
   std::unique_ptr<PopupWindow> createPopupWindow();
+
+  // The shell's own idle inhibitors (caffeine): X11 has no protocol for them, so idle notifications honour this.
+  void setIdleInhibited(bool inhibited);
 
   // Starts feeding the window manager's application windows into the shell's toplevel model.
   void attachToplevels(WaylandToplevels& model);
@@ -110,5 +114,6 @@ private:
   bool m_installed = false;
   std::function<void()> m_outsideClickCallback;
   std::unique_ptr<X11Toplevels> m_toplevels;
+  std::unique_ptr<X11IdleNotifier> m_idleNotifier;
   std::uint64_t m_outsideClickListener = 0;
 };
