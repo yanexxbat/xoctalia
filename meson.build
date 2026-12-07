@@ -326,6 +326,7 @@ _noctalia_cpp_args = [
 # Self-contained; see lib/meson.build for its outputs.
 noctalia_ui_build_codecs = true
 noctalia_ui_system_wuffs = get_option('system_libraries')
+noctalia_ui_x11 = get_option('x11')
 subdir('lib')
 
 # ── Shell Wayland protocols ───────────────────────────────────────────────────
@@ -1140,6 +1141,16 @@ executable('noctalia-pam-helper',
   install: true,
   install_dir: get_option('libexecdir') / 'noctalia',
 )
+
+# ── X11 backend test tool (Phase 2 of the X11 port; not installed) ───────────
+if noctalia_ui_x11_found
+  executable('noctalia-x11-probe',
+    'tools/x11-probe/main.cpp',
+    dependencies: [noctalia_ui_x11_dep],
+    cpp_args: ['-DNOCTALIA_SOURCE_ROOT="' + meson.project_source_root() + '"'],
+    install: false,
+  )
+endif
 
 install_subdir('assets',
   install_dir: get_option('datadir') / 'noctalia',
