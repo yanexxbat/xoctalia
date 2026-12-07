@@ -6,6 +6,7 @@
 #include "wlr-foreign-toplevel-management-unstable-v1-client-protocol.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <utility>
 
@@ -87,7 +88,7 @@ void WaylandToplevels::setChangeCallback(ChangeCallback callback) { m_changeCall
 
 void WaylandToplevels::cleanup() {
   for (auto& [handle, _] : m_handles) {
-    if (handle != nullptr) {
+    if (handle != nullptr && m_foreignActions == nullptr) {
       zwlr_foreign_toplevel_handle_v1_destroy(handle);
     }
   }
@@ -166,10 +167,45 @@ void WaylandToplevels::onManagerFinished() {
 }
 
 void WaylandToplevels::onHandleClosed(zwlr_foreign_toplevel_handle_v1* handle) {
+  if (handle != nullptr) {
+    zwlr_foreign_toplevel_handle_v1_destroy(handle);
+  }
+  removeForeignToplevel(handle);
+}
+
+void WaylandToplevels::addForeignToplevel(zwlr_foreign_toplevel_handle_v1* handle) {
+  if (handle == nullptr) {
+    return;
+  }
+  auto [it, inserted] = m_handles.try_emplace(handle, ToplevelState{});
+  if (inserted) {
+    it->second.order = m_nextOrder++;
+  }
+}
+
+void WaylandToplevels::setForeignState(
+    zwlr_foreign_toplevel_handle_v1* handle, bool activated, bool minimized, bool fullscreen
+) {
+  std::array<std::uint32_t, 3> values{};
+  std::size_t count = 0;
+  if (activated) {
+    values[count++] = ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_ACTIVATED;
+  }
+  if (minimized) {
+    values[count++] = ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_MINIMIZED;
+  }
+  if (fullscreen) {
+    values[count++] = ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_FULLSCREEN;
+  }
+  wl_array state{.size = count * sizeof(std::uint32_t), .alloc = 0, .data = values.data()};
+  onHandleState(handle, &state);
+}
+
+// Also the tail of onHandleClosed for Wayland handles, after the proxy is destroyed.
+void WaylandToplevels::removeForeignToplevel(zwlr_foreign_toplevel_handle_v1* handle) {
   const auto before = current();
 
   if (handle != nullptr) {
-    zwlr_foreign_toplevel_handle_v1_destroy(handle);
     m_handles.erase(handle);
   }
   if (m_currentHandle == handle) {
@@ -424,11 +460,18 @@ bool WaylandToplevels::minimizeHandle(zwlr_foreign_toplevel_handle_v1* handle) {
   if (!containsWlrHandle(handle)) {
     return false;
   }
+  if (m_foreignActions != nullptr) {
+    return m_foreignActions->minimize(handle);
+  }
   zwlr_foreign_toplevel_handle_v1_set_minimized(handle);
   return true;
 }
 
 void WaylandToplevels::activateHandle(zwlr_foreign_toplevel_handle_v1* handle, wl_seat* seat) {
+  if (m_foreignActions != nullptr && containsWlrHandle(handle)) {
+    m_foreignActions->activate(handle);
+    return;
+  }
   if (!containsWlrHandle(handle) || seat == nullptr) {
     return;
   }
@@ -437,6 +480,10 @@ void WaylandToplevels::activateHandle(zwlr_foreign_toplevel_handle_v1* handle, w
 
 void WaylandToplevels::closeHandle(zwlr_foreign_toplevel_handle_v1* handle) {
   if (!containsWlrHandle(handle)) {
+    return;
+  }
+  if (m_foreignActions != nullptr) {
+    m_foreignActions->close(handle);
     return;
   }
   zwlr_foreign_toplevel_handle_v1_close(handle);

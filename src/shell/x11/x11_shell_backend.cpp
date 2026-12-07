@@ -5,6 +5,7 @@
 #include "shell/x11/x11_layer_surface.h"
 #include "shell/x11/x11_popup_surface.h"
 #include "shell/x11/x11_shell_window.h"
+#include "shell/x11/x11_toplevels.h"
 #include "wayland/output_scale.h"
 
 #include <algorithm>
@@ -22,6 +23,7 @@ namespace {
 X11ShellBackend::X11ShellBackend(WaylandConnection& wayland) : m_wayland(wayland) {}
 
 X11ShellBackend::~X11ShellBackend() {
+  m_toplevels.reset();
   if (m_outsideClickListener != 0) {
     m_x11.removeGlobalButtonListener(m_outsideClickListener);
   }
@@ -104,6 +106,10 @@ void X11ShellBackend::publishOutputs() {
 
 std::unique_ptr<ShellLayerSurface> X11ShellBackend::createLayerSurface(LayerSurfaceConfig config) {
   return std::make_unique<X11LayerSurface>(*this, std::move(config));
+}
+
+void X11ShellBackend::attachToplevels(WaylandToplevels& model) {
+  m_toplevels = std::make_unique<X11Toplevels>(*this, model);
 }
 
 std::unique_ptr<PopupWindow> X11ShellBackend::createPopupWindow() { return std::make_unique<X11PopupSurface>(*this); }

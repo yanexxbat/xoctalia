@@ -4,6 +4,7 @@
 #include "core/poll_source.h"
 #include "render/native_handles.h"
 
+#include <array>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -132,6 +133,14 @@ public:
   // Selects XInput2 pointer events (or core events without XI2) on a window.
   void selectPointerInput(xcb_window_t window);
 
+  // Windows of other clients (application windows tracked for the taskbar): property changes, moves/resizes and
+  // destruction are reported through the callback. Watching selects the events on that window for this connection.
+  enum class ForeignWindowEvent : std::uint8_t { Property, Configure, Destroyed };
+  using ForeignWindowCallback = std::function<void(xcb_window_t window, ForeignWindowEvent event, xcb_atom_t atom)>;
+  void setForeignWindowCallback(ForeignWindowCallback callback) { m_foreignWindowCallback = std::move(callback); }
+  void watchForeignWindow(xcb_window_t window);
+  void unwatchForeignWindow(xcb_window_t window);
+
   // PropertyNotify on the root window (EWMH state, window manager IPC). Returns a token for removal.
   std::uint64_t addRootPropertyListener(PropertyCallback callback);
   void removeRootPropertyListener(std::uint64_t token);
@@ -162,6 +171,11 @@ public:
   [[nodiscard]] std::vector<std::string> getStringListProperty(xcb_window_t window, xcb_atom_t property);
   [[nodiscard]] std::vector<std::uint32_t>
   getCardinalProperty(xcb_window_t window, xcb_atom_t property, xcb_atom_t type = XCB_ATOM_CARDINAL);
+
+  // EWMH-style client message to the root window (SubstructureRedirect|SubstructureNotify), e.g. requests to the WM.
+  void sendRootMessage(xcb_window_t window, xcb_atom_t type, const std::array<std::uint32_t, 5>& data);
+  // True when the WM lists the atom in _NET_SUPPORTED.
+  [[nodiscard]] bool windowManagerSupports(std::string_view atomName);
 
   void flush();
   // Round trip: when it returns, the server has processed every earlier request on this connection, so the EGL
@@ -227,6 +241,7 @@ private:
 
   std::unordered_map<xcb_window_t, X11WindowEventSink*> m_sinks;
   std::vector<std::pair<std::uint64_t, PropertyCallback>> m_rootPropertyListeners;
+  ForeignWindowCallback m_foreignWindowCallback;
   std::vector<std::pair<std::uint64_t, GlobalButtonCallback>> m_globalButtonListeners;
   std::uint64_t m_nextListenerToken = 1;
 

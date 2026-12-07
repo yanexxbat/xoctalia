@@ -207,16 +207,5 @@ void X11WorkspaceBackend::activateForOutput(wl_output* output, const std::string
 
 void X11WorkspaceBackend::sendRootMessage(xcb_atom_t type, std::uint32_t data0, std::uint32_t data1) {
   X11Connection& x11 = m_backend.connection();
-  xcb_client_message_event_t event{};
-  event.response_type = XCB_CLIENT_MESSAGE;
-  event.format = 32;
-  event.window = x11.root();
-  event.type = type;
-  event.data.data32[0] = data0;
-  event.data.data32[1] = data1;
-  xcb_send_event(
-      x11.xcb(), 0, x11.root(), XCB_EVENT_MASK_SUBSTRUCTURE_REDIRECT | XCB_EVENT_MASK_SUBSTRUCTURE_NOTIFY,
-      reinterpret_cast<const char*>(&event)
-  );
-  x11.flush();
+  x11.sendRootMessage(x11.root(), type, {data0, data1, 0, 0, 0});
 }

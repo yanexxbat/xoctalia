@@ -31,6 +31,8 @@ public:
   void setChangeCallback(ChangeCallback callback);
 
   bool hasWlrManager() const noexcept { return m_hasWlrManagerGlobal; }
+  // The wlr toplevel model, for foreign toplevel sources (X11) to fill.
+  WaylandToplevels& wlrToplevels() noexcept { return m_wlr; }
   bool hasExtList() const noexcept { return m_hasExtListGlobal; }
 
   std::optional<ActiveToplevel> activeToplevel() const;

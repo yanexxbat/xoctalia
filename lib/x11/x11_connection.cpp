@@ -890,6 +890,22 @@ void X11Connection::selectPointerInput(xcb_window_t window) {
   xcb_input_xi_select_events(m_xcb, window, 1, &selection.head);
 }
 
+void X11Connection::watchForeignWindow(xcb_window_t window) {
+  if (m_xcb == nullptr || window == XCB_WINDOW_NONE) {
+    return;
+  }
+  const std::uint32_t mask = XCB_EVENT_MASK_PROPERTY_CHANGE | XCB_EVENT_MASK_STRUCTURE_NOTIFY;
+  xcb_change_window_attributes(m_xcb, window, XCB_CW_EVENT_MASK, &mask);
+}
+
+void X11Connection::unwatchForeignWindow(xcb_window_t window) {
+  if (m_xcb == nullptr || window == XCB_WINDOW_NONE) {
+    return;
+  }
+  const std::uint32_t mask = XCB_EVENT_MASK_NO_EVENT;
+  xcb_change_window_attributes(m_xcb, window, XCB_CW_EVENT_MASK, &mask); // BadWindow if gone: logged, harmless
+}
+
 std::uint64_t X11Connection::addRootPropertyListener(PropertyCallback callback) {
   const std::uint64_t token = m_nextListenerToken++;
   m_rootPropertyListeners.emplace_back(token, std::move(callback));
@@ -1013,6 +1029,30 @@ X11Connection::getCardinalProperty(xcb_window_t window, xcb_atom_t property, xcb
   return out;
 }
 
+void X11Connection::sendRootMessage(xcb_window_t window, xcb_atom_t type, const std::array<std::uint32_t, 5>& data) {
+  if (m_xcb == nullptr) {
+    return;
+  }
+  xcb_client_message_event_t event{};
+  event.response_type = XCB_CLIENT_MESSAGE;
+  event.format = 32;
+  event.window = window;
+  event.type = type;
+  for (std::size_t i = 0; i < data.size(); ++i) {
+    event.data.data32[i] = data[i];
+  }
+  xcb_send_event(
+      m_xcb, 0, root(), XCB_EVENT_MASK_SUBSTRUCTURE_REDIRECT | XCB_EVENT_MASK_SUBSTRUCTURE_NOTIFY,
+      reinterpret_cast<const char*>(&event)
+  );
+  flush();
+}
+
+bool X11Connection::windowManagerSupports(std::string_view atomName) {
+  const auto supported = getCardinalProperty(root(), atom("_NET_SUPPORTED"), XCB_ATOM_ATOM);
+  return std::ranges::contains(supported, atom(atomName));
+}
+
 void X11Connection::sync() {
   if (m_xcb == nullptr) {
     return;
@@ -1117,6 +1157,8 @@ void X11Connection::handleEvent(xcb_generic_event_t* event) {
       scheduleMonitorRefresh();
     } else if (auto* sink = sinkFor(ev->window)) {
       sink->onX11Configure(ev->x, ev->y, ev->width, ev->height);
+    } else if (ev->event == ev->window && m_foreignWindowCallback) {
+      m_foreignWindowCallback(ev->window, ForeignWindowEvent::Configure, XCB_ATOM_NONE);
     }
     break;
   }
@@ -1138,6 +1180,8 @@ void X11Connection::handleEvent(xcb_generic_event_t* event) {
     const auto* ev = reinterpret_cast<const xcb_destroy_notify_event_t*>(event);
     if (auto* sink = sinkFor(ev->window)) {
       sink->onX11Destroyed();
+    } else if (ev->event == ev->window && m_foreignWindowCallback) {
+      m_foreignWindowCallback(ev->window, ForeignWindowEvent::Destroyed, XCB_ATOM_NONE);
     }
     break;
   }
@@ -1242,6 +1286,9 @@ void X11Connection::handleEvent(xcb_generic_event_t* event) {
   case XCB_PROPERTY_NOTIFY: {
     const auto* ev = reinterpret_cast<const xcb_property_notify_event_t*>(event);
     if (ev->window != root()) {
+      if (sinkFor(ev->window) == nullptr && m_foreignWindowCallback) {
+        m_foreignWindowCallback(ev->window, ForeignWindowEvent::Property, ev->atom);
+      }
       break;
     }
     if (ev->atom == atom("RESOURCE_MANAGER")) {

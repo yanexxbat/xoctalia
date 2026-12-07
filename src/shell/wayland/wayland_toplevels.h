@@ -31,6 +31,16 @@ namespace toplevel_identity {
 
 } // namespace toplevel_identity
 
+// Actions for toplevels supplied by a backend that is not a Wayland compositor (X11 window managers). Their
+// zwlr_foreign_toplevel_handle_v1* values are opaque identities, never protocol objects.
+class ForeignToplevelActions {
+public:
+  virtual ~ForeignToplevelActions() = default;
+  virtual void activate(zwlr_foreign_toplevel_handle_v1* handle) = 0;
+  [[nodiscard]] virtual bool minimize(zwlr_foreign_toplevel_handle_v1* handle) = 0;
+  virtual void close(zwlr_foreign_toplevel_handle_v1* handle) = 0;
+};
+
 struct ActiveToplevel {
   std::string title;
   std::string appId;
@@ -79,6 +89,14 @@ public:
   void bind(zwlr_foreign_toplevel_manager_v1* manager);
   void setChangeCallback(ChangeCallback callback);
   void cleanup();
+
+  // Foreign toplevel sources (X11): install the action sink, then report windows with addForeignToplevel(), the
+  // onHandleTitle/AppId/OutputEnter/OutputLeave handlers, setForeignState() and onHandleDone(), and remove them with
+  // removeForeignToplevel(). Never mixed with a bound Wayland manager.
+  void setForeignActions(ForeignToplevelActions* actions) noexcept { m_foreignActions = actions; }
+  void addForeignToplevel(zwlr_foreign_toplevel_handle_v1* handle);
+  void removeForeignToplevel(zwlr_foreign_toplevel_handle_v1* handle);
+  void setForeignState(zwlr_foreign_toplevel_handle_v1* handle, bool activated, bool minimized, bool fullscreen);
 
   std::optional<ActiveToplevel> current() const;
   wl_output* currentOutput() const;
@@ -159,6 +177,7 @@ private:
   zwlr_foreign_toplevel_handle_v1* latestActivatedHandle() const;
 
   zwlr_foreign_toplevel_manager_v1* m_manager = nullptr;
+  ForeignToplevelActions* m_foreignActions = nullptr;
   std::unordered_map<zwlr_foreign_toplevel_handle_v1*, ToplevelState> m_handles;
   zwlr_foreign_toplevel_handle_v1* m_currentHandle = nullptr;
   std::uint64_t m_generation = 0;
