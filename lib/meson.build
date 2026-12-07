@@ -241,6 +241,40 @@ noctalia_ui_dep = declare_dependency(
 
 noctalia_ui_assets_dir = meson.current_source_dir() / 'assets'
 
+# ── X11 backend (optional) ────────────────────────────────────────────────────
+# Set `noctalia_ui_x11` to a feature option before subdir() to build lib/x11: an
+# XCB/Xlib transport (RandR monitors, XInput2, XKB, cursors) and X11Surface,
+# rendered by the same RenderContext. Outputs: noctalia_ui_x11_found,
+# noctalia_ui_x11_dep, noctalia_ui_x11_lib.
+noctalia_ui_x11_found = false
+if is_variable('noctalia_ui_x11') and not noctalia_ui_x11.disabled()
+  _noctalia_ui_x11_deps = []
+  _noctalia_ui_x11_all_found = true
+  foreach _noctalia_ui_x11_name : ['x11', 'x11-xcb', 'xcb', 'xcb-randr', 'xcb-xinput', 'xcb-xfixes',
+                                   'xcb-composite', 'xcb-shape', 'xcb-xkb', 'xcb-icccm', 'xcb-cursor',
+                                   'xkbcommon-x11']
+    _noctalia_ui_x11_d = dependency(_noctalia_ui_x11_name, required: noctalia_ui_x11)
+    _noctalia_ui_x11_all_found = _noctalia_ui_x11_all_found and _noctalia_ui_x11_d.found()
+    _noctalia_ui_x11_deps += _noctalia_ui_x11_d
+  endforeach
+
+  if _noctalia_ui_x11_all_found
+    noctalia_ui_x11_lib = static_library('noctalia-ui-x11',
+      sources: files(
+        'x11/x11_connection.cpp',
+        'x11/x11_surface.cpp',
+      ),
+      dependencies: _noctalia_ui_x11_deps + [noctalia_ui_dep],
+      cpp_args: _noctalia_ui_cpp_args,
+    )
+    noctalia_ui_x11_dep = declare_dependency(
+      link_with: noctalia_ui_x11_lib,
+      dependencies: _noctalia_ui_x11_deps + [noctalia_ui_dep],
+    )
+    noctalia_ui_x11_found = true
+  endif
+endif
+
 # ── Codec pack ────────────────────────────────────────────────────────────────
 if get_variable('noctalia_ui_build_codecs', false)
   if is_variable('noctalia_ui_system_wuffs') and noctalia_ui_system_wuffs

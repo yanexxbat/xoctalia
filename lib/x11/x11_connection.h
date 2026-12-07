@@ -1,0 +1,233 @@
+#pragma once
+
+#include "core/input/input_events.h"
+#include "core/poll_source.h"
+#include "render/native_handles.h"
+
+#include <cstdint>
+#include <deque>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+#include <xcb/xcb.h>
+
+struct _XDisplay;
+struct xkb_context;
+struct xkb_keymap;
+struct xkb_state;
+struct xkb_compose_table;
+struct xkb_compose_state;
+struct xcb_cursor_context_t;
+
+// One RandR 1.5 monitor (a logical monitor, possibly spanning several outputs).
+struct X11Monitor {
+  std::uint32_t id = 0; // RandR monitor name atom: stable across reconfigurations
+  std::string name;     // e.g. "HDMI-1"
+  std::int32_t x = 0;
+  std::int32_t y = 0;
+  std::uint32_t width = 0;
+  std::uint32_t height = 0;
+  std::uint32_t widthMm = 0;
+  std::uint32_t heightMm = 0;
+  bool primary = false;
+  double refreshHz = 60.0;
+  std::vector<std::uint32_t> outputs;
+
+  bool operator==(const X11Monitor&) const = default;
+};
+
+// Receives the events of one X window. Registered by X11Surface.
+class X11WindowEventSink {
+public:
+  virtual ~X11WindowEventSink() = default;
+  virtual void onX11Expose() = 0;
+  virtual void onX11Configure(std::int32_t x, std::int32_t y, std::uint32_t width, std::uint32_t height) = 0;
+  virtual void onX11MapState(bool mapped) = 0;
+  virtual void onX11Pointer(const PointerEvent& event) = 0;
+  virtual void onX11Key(const KeyboardEvent& event) = 0;
+  virtual void onX11Focus(bool focused) = 0;
+  virtual void onX11Destroyed() = 0;
+};
+
+// X11 transport: one Xlib Display (EGL's X11 platform needs it) whose XCB connection owns the event
+// queue. Holds atoms, extension state, RandR monitors, keyboard state (xkbcommon-x11), XInput2
+// pointer input and cursors. It never knows about surfaces' content or the shell.
+class X11Connection final : public PollSource {
+public:
+  struct Extensions {
+    bool randr = false;     // >= 1.5 (GetMonitors)
+    bool xinput2 = false;   // >= 2.2
+    bool xfixes = false;    // >= 2.0
+    bool composite = false; // >= 0.4
+    bool shape = false;     // >= 1.1 (input shapes)
+    bool xkb = false;
+    std::uint8_t randrEventBase = 0;
+    std::uint8_t xfixesEventBase = 0;
+    std::uint8_t xkbEventBase = 0;
+    std::uint8_t xinputOpcode = 0;
+  };
+
+  using ChangeCallback = std::function<void()>;
+  using PropertyCallback = std::function<void(xcb_window_t window, xcb_atom_t atom)>;
+
+  X11Connection();
+  ~X11Connection() override;
+
+  X11Connection(const X11Connection&) = delete;
+  X11Connection& operator=(const X11Connection&) = delete;
+
+  // Opens the display (nullptr = $DISPLAY). On failure returns false and fills `error`.
+  bool connect(const char* displayName, std::string& error);
+  void disconnect();
+  [[nodiscard]] bool isConnected() const noexcept { return m_xcb != nullptr; }
+
+  [[nodiscard]] _XDisplay* xlibDisplay() const noexcept { return m_display; }
+  [[nodiscard]] xcb_connection_t* xcb() const noexcept { return m_xcb; }
+  [[nodiscard]] xcb_screen_t* screen() const noexcept { return m_screen; }
+  [[nodiscard]] int screenNumber() const noexcept { return m_screenNumber; }
+  [[nodiscard]] xcb_window_t root() const noexcept;
+  [[nodiscard]] const Extensions& extensions() const noexcept { return m_ext; }
+
+  // Interned atom, cached. Unknown names are interned with one round trip.
+  xcb_atom_t atom(std::string_view name);
+  [[nodiscard]] std::string atomName(xcb_atom_t atom) const;
+
+  // Window manager and compositor discovery.
+  [[nodiscard]] std::string windowManagerName();
+  [[nodiscard]] bool compositingManagerRunning() const noexcept { return m_compositorRunning; }
+  void setCompositorChangeCallback(ChangeCallback callback) { m_compositorChangeCallback = std::move(callback); }
+
+  // Monitors (RandR 1.5). Updated on RandR notifications; the callback runs after the list changed.
+  [[nodiscard]] const std::vector<X11Monitor>& monitors() const noexcept { return m_monitors; }
+  [[nodiscard]] const X11Monitor* findMonitor(std::uint32_t id) const noexcept;
+  [[nodiscard]] const X11Monitor* primaryMonitor() const noexcept;
+  [[nodiscard]] const X11Monitor* monitorAt(std::int32_t x, std::int32_t y) const noexcept;
+  void setMonitorsChangedCallback(ChangeCallback callback) { m_monitorsChangedCallback = std::move(callback); }
+  // Screen (root window) size in pixels.
+  [[nodiscard]] std::uint32_t screenWidth() const noexcept;
+  [[nodiscard]] std::uint32_t screenHeight() const noexcept;
+  // UI scale from Xft.dpi (96 dpi = 1.0), overridable with <PREFIX>_X11_SCALE. X11 has no per-surface scale.
+  [[nodiscard]] float uiScale() const noexcept { return m_uiScale; }
+
+  // Handle for GlSharedContext::initialize(); it prefers EGL configs with an ARGB visual.
+  [[nodiscard]] NativeDisplayHandle nativeDisplayHandle() const;
+  // Visual of the renderer's EGLConfig (GlSharedContext::nativeVisualId()). X11Surface creates its windows with it;
+  // 0 = the root visual.
+  void setRenderVisual(std::uint32_t visualId) noexcept { m_renderVisual = visualId; }
+  [[nodiscard]] std::uint32_t renderVisual() const noexcept;
+
+  // Visuals. A 32-bit TrueColor visual is needed for translucent windows under a compositor.
+  [[nodiscard]] bool isArgbVisual(std::uint32_t visualId) const noexcept;
+  [[nodiscard]] std::uint8_t visualDepth(std::uint32_t visualId) const noexcept;
+  xcb_colormap_t colormapFor(std::uint32_t visualId);
+
+  // Window event routing.
+  void registerWindow(xcb_window_t window, X11WindowEventSink* sink);
+  void unregisterWindow(xcb_window_t window);
+  // Selects XInput2 pointer events (or core events without XI2) on a window.
+  void selectPointerInput(xcb_window_t window);
+
+  // PropertyNotify on the root window (EWMH state, window manager IPC). Returns a token for removal.
+  std::uint64_t addRootPropertyListener(PropertyCallback callback);
+  void removeRootPropertyListener(std::uint64_t token);
+
+  // Keyboard.
+  [[nodiscard]] std::uint32_t keyModifiers() const noexcept;
+  [[nodiscard]] std::string currentKeyboardLayoutName() const;
+
+  // Cursor by wp_cursor_shape_device_v1 shape value (1 = default, 4 = pointer, 9 = text, ...).
+  void setCursor(xcb_window_t window, std::uint32_t shape);
+
+  // Property helpers (synchronous; for startup and IPC reads, not per-frame paths).
+  [[nodiscard]] std::optional<std::string> getStringProperty(xcb_window_t window, xcb_atom_t property);
+  [[nodiscard]] std::vector<std::string> getStringListProperty(xcb_window_t window, xcb_atom_t property);
+  [[nodiscard]] std::vector<std::uint32_t>
+  getCardinalProperty(xcb_window_t window, xcb_atom_t property, xcb_atom_t type = XCB_ATOM_CARDINAL);
+
+  void flush();
+  // Processes every event already read from the connection, plus any newly readable ones.
+  void dispatchEvents();
+
+  // PollSource
+  int pollTimeoutMs() const override;
+  void dispatch(const std::vector<pollfd>& fds, std::size_t startIdx) override;
+
+protected:
+  void doAddPollFds(std::vector<pollfd>& fds) override;
+
+private:
+  struct ScrollValuator {
+    std::uint16_t number = 0;
+    bool vertical = true;
+    double increment = 1.0;
+    std::optional<double> last;
+  };
+
+  bool initExtensions(std::string& error);
+  void initAtomCache();
+  void initVisuals();
+  void initKeyboard();
+  void reloadKeymap();
+  void initCompositorWatch();
+  void updateCompositorOwner();
+  void initUiScale();
+  void refreshMonitors();
+  void scheduleMonitorRefresh();
+  void queryScrollValuators();
+
+  void handleEvent(xcb_generic_event_t* event);
+  void handleXInputEvent(xcb_ge_generic_event_t* event);
+  void handleXkbEvent(xcb_generic_event_t* event);
+  void handleKey(xcb_window_t window, xcb_keycode_t keycode, bool pressed, std::uint32_t time);
+  X11WindowEventSink* sinkFor(xcb_window_t window) const;
+
+  _XDisplay* m_display = nullptr;
+  xcb_connection_t* m_xcb = nullptr;
+  xcb_screen_t* m_screen = nullptr;
+  int m_screenNumber = 0;
+  Extensions m_ext;
+
+  std::unordered_map<std::string, xcb_atom_t> m_atoms;
+  std::unordered_map<std::uint32_t, std::uint8_t> m_visualDepths;
+  std::unordered_map<std::uint32_t, xcb_colormap_t> m_colormaps;
+  std::vector<std::uint32_t> m_argbVisuals;
+  std::uint32_t m_renderVisual = 0;
+
+  std::vector<X11Monitor> m_monitors;
+  ChangeCallback m_monitorsChangedCallback;
+  bool m_monitorRefreshQueued = false;
+  float m_uiScale = 1.0F;
+
+  bool m_compositorRunning = false;
+  xcb_atom_t m_compositorSelection = XCB_ATOM_NONE;
+  ChangeCallback m_compositorChangeCallback;
+
+  std::unordered_map<xcb_window_t, X11WindowEventSink*> m_sinks;
+  std::vector<std::pair<std::uint64_t, PropertyCallback>> m_rootPropertyListeners;
+  std::uint64_t m_nextListenerToken = 1;
+
+  // Keyboard
+  xkb_context* m_xkbContext = nullptr;
+  xkb_keymap* m_xkbKeymap = nullptr;
+  xkb_state* m_xkbState = nullptr;
+  xkb_compose_table* m_composeTable = nullptr;
+  xkb_compose_state* m_composeState = nullptr;
+  std::int32_t m_coreKeyboardId = -1;
+  std::vector<bool> m_keysDown;
+
+  // Pointer (XInput2 smooth scrolling)
+  std::vector<ScrollValuator> m_scrollValuators;
+
+  // Cursors
+  xcb_cursor_context_t* m_cursorContext = nullptr;
+  std::unordered_map<std::uint32_t, xcb_cursor_t> m_cursors;
+  std::unordered_map<xcb_window_t, std::uint32_t> m_windowCursorShape;
+
+  // Events already pulled off the socket by a reply wait, handled on the next dispatch.
+  mutable std::deque<xcb_generic_event_t*> m_queued;
+  std::shared_ptr<int> m_alive = std::make_shared<int>(0);
+};
