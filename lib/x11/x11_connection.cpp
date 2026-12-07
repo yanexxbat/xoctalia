@@ -23,6 +23,7 @@
 #include <xcb/xcb_cursor.h>
 #include <xcb/xfixes.h>
 #include <xcb/xinput.h>
+#include <xcb/xtest.h>
 #define explicit explicit_ // xcb/xkb.h uses `explicit` as a field name
 #include <xcb/xkb.h>
 #undef explicit
@@ -920,6 +921,31 @@ bool X11Connection::setDisplayPower(bool on) {
       xcb_dpms_disable(m_xcb);
       m_dpmsEnabledByUs = false;
     }
+  }
+  flush();
+  return true;
+}
+
+bool X11Connection::sendKeyChord(const std::vector<std::uint32_t>& linuxKeys) {
+  if (m_xcb == nullptr || linuxKeys.empty()) {
+    return false;
+  }
+  const xcb_query_extension_reply_t* extension = xcb_get_extension_data(m_xcb, &xcb_test_id);
+  if (extension == nullptr || extension->present == 0) {
+    kLog.warn("XTEST extension missing: can't send key presses");
+    return false;
+  }
+  constexpr std::uint32_t kEvdevOffset = 8;
+  for (const std::uint32_t key : linuxKeys) {
+    xcb_test_fake_input(
+        m_xcb, XCB_KEY_PRESS, static_cast<std::uint8_t>(key + kEvdevOffset), XCB_CURRENT_TIME, XCB_WINDOW_NONE, 0, 0, 0
+    );
+  }
+  for (auto it = linuxKeys.rbegin(); it != linuxKeys.rend(); ++it) {
+    xcb_test_fake_input(
+        m_xcb, XCB_KEY_RELEASE, static_cast<std::uint8_t>(*it + kEvdevOffset), XCB_CURRENT_TIME, XCB_WINDOW_NONE, 0, 0,
+        0
+    );
   }
   flush();
   return true;

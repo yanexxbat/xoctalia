@@ -4,6 +4,7 @@
 #include "core/log.h"
 #include "shell/wayland/output_power_globals.h"
 #include "shell/wayland/shell_globals.h"
+#include "shell/wayland/virtual_keyboard_service.h"
 #include "shell/x11/x11_clipboard.h"
 #include "shell/x11/x11_idle_notifier.h"
 #include "shell/x11/x11_layer_surface.h"
@@ -15,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <linux/input-event-codes.h>
 #include <optional>
 #include <utility>
 
@@ -145,6 +147,20 @@ void X11ShellBackend::restoreGamma(wl_output* output) {
   if (const std::optional<std::uint32_t> monitor = monitorFor(output); monitor.has_value()) {
     m_x11.restoreMonitorGamma(*monitor);
   }
+}
+
+void X11ShellBackend::attachVirtualKeyboard(VirtualKeyboardService& service) {
+  service.setForeignSender([this](VirtualPasteShortcut shortcut) {
+    switch (shortcut) {
+    case VirtualPasteShortcut::CtrlV:
+      return m_x11.sendKeyChord({KEY_LEFTCTRL, KEY_V});
+    case VirtualPasteShortcut::CtrlShiftV:
+      return m_x11.sendKeyChord({KEY_LEFTCTRL, KEY_LEFTSHIFT, KEY_V});
+    case VirtualPasteShortcut::ShiftInsert:
+      return m_x11.sendKeyChord({KEY_LEFTSHIFT, KEY_INSERT});
+    }
+    return false;
+  });
 }
 
 void X11ShellBackend::attachClipboard(ClipboardService& service) {

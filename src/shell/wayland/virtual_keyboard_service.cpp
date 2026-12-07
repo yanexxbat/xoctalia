@@ -73,9 +73,14 @@ void VirtualKeyboardService::cleanup() {
   m_keymapUploaded = false;
 }
 
-bool VirtualKeyboardService::isAvailable() const noexcept { return m_manager != nullptr && m_seat != nullptr; }
+bool VirtualKeyboardService::isAvailable() const noexcept {
+  return static_cast<bool>(m_foreignSender) || (m_manager != nullptr && m_seat != nullptr);
+}
 
 bool VirtualKeyboardService::sendPasteShortcut(VirtualPasteShortcut shortcut) {
+  if (m_foreignSender) {
+    return m_foreignSender(shortcut);
+  }
   if (!ensureKeyboard() || !ensureKeymap()) {
     return false;
   }

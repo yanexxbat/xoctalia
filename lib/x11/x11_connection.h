@@ -191,6 +191,10 @@ public:
   // on. DPMS is enabled for the off request if it was disabled, and disabled again on the next on request.
   bool setDisplayPower(bool on);
 
+  // Synthetic key presses through XTEST, for paste shortcuts: Linux input keycodes (KEY_*) pressed in order and
+  // released in reverse. X keycodes are evdev's (Linux + 8).
+  bool sendKeyChord(const std::vector<std::uint32_t>& linuxKeys);
+
   // Lock key LEDs from the XKB state (caps, num, scroll).
   struct LockKeys {
     bool capsLock = false;

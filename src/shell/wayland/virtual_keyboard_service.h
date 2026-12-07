@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 
 struct wl_seat;
 struct zwp_virtual_keyboard_manager_v1;
@@ -27,6 +28,10 @@ public:
 
   bool isAvailable() const noexcept;
   [[nodiscard]] bool sendPasteShortcut(VirtualPasteShortcut shortcut);
+  // A backend that is not a Wayland compositor (X11 XTEST) sends the shortcut instead; pass {} to remove it.
+  void setForeignSender(std::function<bool(VirtualPasteShortcut shortcut)> sender) {
+    m_foreignSender = std::move(sender);
+  }
 
 private:
   [[nodiscard]] bool ensureKeyboard();
@@ -35,6 +40,7 @@ private:
   void sendKey(std::uint32_t key, bool pressed);
   void updateModifiers(bool ctrlPressed, bool shiftPressed);
 
+  std::function<bool(VirtualPasteShortcut shortcut)> m_foreignSender;
   zwp_virtual_keyboard_manager_v1* m_manager = nullptr;
   wl_seat* m_seat = nullptr;
   zwp_virtual_keyboard_v1* m_keyboard = nullptr;

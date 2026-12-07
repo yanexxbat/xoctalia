@@ -910,6 +910,7 @@ void Application::initStyleThemeAndWayland() {
     kLog.info("display backend: X11 (wm \"{}\")", m_x11Backend->connection().windowManagerName());
     m_compositorPlatform.setForeignWorkspaceBackend(std::make_unique<X11WorkspaceBackend>(*m_x11Backend));
     m_x11Backend->attachToplevels(m_compositorPlatform.foreignToplevels().wlrToplevels());
+    m_x11Backend->attachVirtualKeyboard(m_virtualKeyboardService);
 #else
     throw std::runtime_error("no Wayland session, and this build has no X11 backend (meson -Dx11=enabled)");
 #endif

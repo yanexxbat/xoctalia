@@ -21,6 +21,7 @@ class X11Toplevels;
 class X11IdleNotifier;
 class X11Clipboard;
 class ClipboardService;
+class VirtualKeyboardService;
 class WaylandToplevels;
 struct xdg_surface;
 struct zwlr_layer_surface_v1;
@@ -62,6 +63,9 @@ public:
 
   // The shell's own idle inhibitors (caffeine): X11 has no protocol for them, so idle notifications honour this.
   void setIdleInhibited(bool inhibited);
+
+  // Paste shortcuts for the shell's virtual keyboard service, through XTEST.
+  void attachVirtualKeyboard(VirtualKeyboardService& service);
 
   // Connects the shell's clipboard service to the CLIPBOARD selection (idempotent).
   void attachClipboard(ClipboardService& service);
