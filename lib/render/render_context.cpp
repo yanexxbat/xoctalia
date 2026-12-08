@@ -170,6 +170,11 @@ void RenderContext::renderScene(RenderTarget& target, Node* sceneRoot, Node* ove
   }
   const auto totalStart = std::chrono::steady_clock::now();
   if (!m_backend->beginFrame(target)) {
+    // A lost context fails here, before endFrame's reset check ever runs.
+    const RenderGraphicsResetStatus resetStatus = m_backend->graphicsResetStatus();
+    if (resetStatus != RenderGraphicsResetStatus::NoError) {
+      handleGraphicsReset(resetStatus);
+    }
     return;
   }
   const float renderScale = target.contentScale();

@@ -22,6 +22,8 @@ namespace {
   constexpr int kMaxGraphicsRecoveryAttempts = 8;
   constexpr std::chrono::milliseconds kGraphicsRecoveryBaseDelay{250};
   constexpr std::chrono::milliseconds kGraphicsRecoveryMaxDelay{5000};
+  // A reset this soon after a completed recovery means the recovery did not hold.
+  constexpr std::chrono::seconds kGraphicsRecoveryHoldWindow{10};
 
   std::string_view powerProfileOriginName(PowerProfilesChangeOrigin origin) {
     switch (origin) {
@@ -65,6 +67,17 @@ void Application::onGraphicsReset(RenderGraphicsResetStatus status) {
     return;
   }
   m_graphicsRecoveryScheduled = true;
+  if (m_lastGraphicsRecovery.has_value()
+      && std::chrono::steady_clock::now() - *m_lastGraphicsRecovery < kGraphicsRecoveryHoldWindow) {
+    // Back off instead of rebuilding every frame while the GPU keeps failing (e.g. video memory exhausted).
+    m_graphicsRecoveryRepeats = std::min(m_graphicsRecoveryRepeats + 1, 5);
+    const auto delay =
+        std::min(kGraphicsRecoveryBaseDelay * (1 << m_graphicsRecoveryRepeats), kGraphicsRecoveryMaxDelay);
+    kLog.warn("graphics reset again shortly after recovery; recovering in {}ms", delay.count());
+    m_graphicsRecoveryTimer.start(delay, [this] { recoverGraphicsAfterReset(); });
+    return;
+  }
+  m_graphicsRecoveryRepeats = 0;
   DeferredCall::callLater([this] { recoverGraphicsAfterReset(); });
 }
 
@@ -97,6 +110,7 @@ void Application::recoverGraphicsAfterReset() {
     m_screenCorners.requestRedraw();
     requestAllSurfacesRedraw();
     m_graphicsRecoveryAttempts = 0;
+    m_lastGraphicsRecovery = std::chrono::steady_clock::now();
     kLog.info("graphics context recovery completed");
   } catch (const std::exception& e) {
     ++m_graphicsRecoveryAttempts;

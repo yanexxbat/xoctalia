@@ -101,6 +101,7 @@
 #include "wayland/wayland_connection.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -465,6 +466,8 @@ private:
   Timer m_templateHoldTimer;
   std::uint64_t m_greeterSyncGeneration = 0;
   int m_graphicsRecoveryAttempts = 0;
+  int m_graphicsRecoveryRepeats = 0;
+  std::optional<std::chrono::steady_clock::time_point> m_lastGraphicsRecovery;
   bool m_graphicsRecoveryScheduled = false;
 
   std::unique_ptr<MainLoop> m_mainLoop;

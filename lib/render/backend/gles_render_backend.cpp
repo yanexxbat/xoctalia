@@ -13,6 +13,7 @@
 #include <charconv>
 #include <chrono>
 #include <format>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -177,6 +178,9 @@ void main() {
     virtual EGLSurface eglSurface() const noexcept = 0;
     // Called with the surface current, before drawing (see GlesSurfaceTarget::reapplyResize).
     virtual void reapplyResize() {}
+    // Replaces the EGL surface of a native window that still exists. False when the target cannot or should not
+    // try now (unsupported, throttled, or creation failed).
+    virtual bool recreateSurface() { return false; }
   };
 
   void releaseCurrentEglSurface(EGLDisplay display, EGLSurface surface) {
@@ -333,12 +337,38 @@ void main() {
     bool isReady() const noexcept override { return m_surface != EGL_NO_SURFACE; }
     EGLSurface eglSurface() const noexcept override { return m_surface; }
 
+    // NVIDIA can drop a window surface's buffers under video-memory pressure: eglMakeCurrent then fails with
+    // EGL_BAD_ALLOC for that surface forever while the context itself is fine. A fresh surface on the same
+    // X window recovers it. At most once a second, so a window that is really gone does not cost every frame.
+    bool recreateSurface() override {
+      if (m_window == 0 || m_display == EGL_NO_DISPLAY || m_config == nullptr) {
+        return false;
+      }
+      const auto now = std::chrono::steady_clock::now();
+      if (m_lastRecreate.has_value() && now - *m_lastRecreate < std::chrono::seconds(1)) {
+        return false;
+      }
+      m_lastRecreate = now;
+      if (m_surface != EGL_NO_SURFACE) {
+        releaseCurrentEglSurface(m_display, m_surface);
+        eglDestroySurface(m_display, m_surface);
+        m_surface = EGL_NO_SURFACE;
+      }
+      m_surface = eglCreatePlatformWindowSurface(m_display, m_config, &m_window, nullptr);
+      if (m_surface == EGL_NO_SURFACE) {
+        kLog.warn("recreating EGL window surface failed ({})", eglErrorDetail(eglGetError()));
+        return false;
+      }
+      return true;
+    }
+
   private:
     EGLDisplay m_display = EGL_NO_DISPLAY;
     EGLConfig m_config = nullptr;
     unsigned long m_window = 0;
     EGLSurface m_surface = EGL_NO_SURFACE;
     bool m_createFailureLogged = false;
+    std::optional<std::chrono::steady_clock::time_point> m_lastRecreate;
   };
 
   GlesWindowTarget& glesSurfaceTarget(RenderTarget& target) {
@@ -358,6 +388,7 @@ void GlesRenderBackend::initialize(GlSharedContext& shared) {
   m_config = shared.config();
 
   m_context = shared.createContext(shared.rootContext(), "render");
+  m_contextLost = false;
   if (m_context == EGL_NO_CONTEXT) {
     throw std::runtime_error(
         std::format("eglCreateContext failed (EGL error 0x{:04x})", static_cast<unsigned>(eglGetError()))
@@ -424,11 +455,25 @@ bool GlesRenderBackend::makeCurrent(RenderTarget& target) {
 
   const auto start = std::chrono::steady_clock::now();
   if (eglMakeCurrent(m_display, surface.eglSurface(), surface.eglSurface(), m_context) != EGL_TRUE) {
-    // Same teardown hazard as endFrame's swap: the surface can be invalidated by
-    // the compositor and eglMakeCurrent returns EGL_FALSE. Skip the frame rather
-    // than killing the shell; genuine context loss is caught via graphicsResetStatus().
-    kLog.warn("eglMakeCurrent failed ({}); skipping frame", eglErrorDetail(eglGetError()));
-    return false;
+    // Either the surface or the context is unusable. The surface can be invalidated during teardown
+    // (same hazard as endFrame's swap), or lose its buffers under video-memory pressure; the context can
+    // be lost outright. Without a current context the reset status after endFrame is never queried, so
+    // tell the two apart here, or a lost context skips frames forever.
+    const EGLint error = eglGetError();
+    if (eglMakeCurrent(m_display, EGL_NO_SURFACE, EGL_NO_SURFACE, m_context) != EGL_TRUE
+        || currentGlContextResetStatus() != RenderGraphicsResetStatus::NoError) {
+      if (!m_contextLost) {
+        kLog.warn("eglMakeCurrent failed ({}) and the render context is unusable; requesting recovery", eglErrorDetail(error));
+      }
+      m_contextLost = true;
+      return false;
+    }
+    if (!surface.recreateSurface()
+        || eglMakeCurrent(m_display, surface.eglSurface(), surface.eglSurface(), m_context) != EGL_TRUE) {
+      kLog.warn("eglMakeCurrent failed ({}); skipping frame", eglErrorDetail(error));
+      return false;
+    }
+    kLog.info("recreated EGL window surface after eglMakeCurrent failed ({})", eglErrorDetail(error));
   }
   float ms = elapsedSince(start);
   logSlowOperation(kLog, ms, "eglMakeCurrent took {:.1F}ms", ms);
@@ -490,7 +535,12 @@ void GlesRenderBackend::endFrame(RenderTarget& target) {
   );
 }
 
-RenderGraphicsResetStatus GlesRenderBackend::graphicsResetStatus() { return currentGlContextResetStatus(); }
+RenderGraphicsResetStatus GlesRenderBackend::graphicsResetStatus() {
+  if (m_contextLost) {
+    return RenderGraphicsResetStatus::Unknown;
+  }
+  return currentGlContextResetStatus();
+}
 
 void GlesRenderBackend::invalidateGpuResources() {
   if (m_display == EGL_NO_DISPLAY || m_context == EGL_NO_CONTEXT) {
