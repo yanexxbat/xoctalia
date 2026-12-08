@@ -1,6 +1,7 @@
 #pragma once
 
 #include "wayland/surface.h"
+#include "wayland/toplevel_window.h"
 
 #include <cstdint>
 #include <functional>
@@ -12,27 +13,44 @@ struct wl_output;
 struct xdg_surface;
 struct xdg_toplevel;
 
-struct ToplevelSurfaceConfig {
-  std::uint32_t width = 720;
-  std::uint32_t height = 480;
-  std::uint32_t minWidth = 0;
-  std::uint32_t minHeight = 0;
-  std::string title;
-  std::string appId;
-};
-
-class ToplevelSurface : public Surface {
+class ToplevelSurface : public Surface, public ToplevelWindow {
 public:
+  using ConfigureCallback = ToplevelWindow::ConfigureCallback;
+  using PrepareFrameCallback = ToplevelWindow::PrepareFrameCallback;
+  using UpdateCallback = ToplevelWindow::UpdateCallback;
+  using OutputChangedCallback = ToplevelWindow::OutputChangedCallback;
+
   explicit ToplevelSurface(WaylandConnection& connection);
   ~ToplevelSurface() override;
 
   using Surface::initialize;
   bool initialize() override { return false; }
-  bool initialize(wl_output* output, const ToplevelSurfaceConfig& config);
+  bool initialize(wl_output* output, const ToplevelSurfaceConfig& config) override;
 
-  void setClosedCallback(std::function<void()> callback);
-  void setMinSize(std::uint32_t minWidth, std::uint32_t minHeight);
-  void beginMove(std::uint32_t serial);
+  void setClosedCallback(std::function<void()> callback) override;
+  void setMinSize(std::uint32_t minWidth, std::uint32_t minHeight) override;
+  void beginMove(std::uint32_t serial) override;
+
+  // ToplevelWindow, forwarded to Surface.
+  bool isRunning() const noexcept override { return Surface::isRunning(); }
+  void setConfigureCallback(ConfigureCallback callback) override { Surface::setConfigureCallback(std::move(callback)); }
+  void setPrepareFrameCallback(PrepareFrameCallback callback) override {
+    Surface::setPrepareFrameCallback(std::move(callback));
+  }
+  void setUpdateCallback(UpdateCallback callback) override { Surface::setUpdateCallback(std::move(callback)); }
+  void setOutputChangedCallback(OutputChangedCallback callback) override {
+    Surface::setOutputChangedCallback(std::move(callback));
+  }
+  void setAnimationManager(AnimationManager* manager) noexcept override { Surface::setAnimationManager(manager); }
+  void setSceneRoot(Node* root) override { Surface::setSceneRoot(root); }
+  void setRenderContext(RenderContext* context) override { Surface::setRenderContext(context); }
+  RenderTarget& renderTarget() noexcept override { return Surface::renderTarget(); }
+  void requestUpdateOnly() override { Surface::requestUpdateOnly(); }
+  void requestLayout() override { Surface::requestLayout(); }
+  void requestRedraw() override { Surface::requestRedraw(); }
+  wl_surface* wlSurface() const noexcept override { return Surface::wlSurface(); }
+  std::uint32_t width() const noexcept override { return Surface::width(); }
+  std::uint32_t height() const noexcept override { return Surface::height(); }
   void beginResize(std::uint32_t serial, std::uint32_t edges);
   void minimize();
   void toggleMaximized();
@@ -53,7 +71,7 @@ public:
   bool fullscreen() const noexcept { return m_fullscreen; }
   bool activated() const noexcept { return m_activated; }
 
-  xdg_surface* xdgSurface() const noexcept { return m_xdgSurface; }
+  xdg_surface* xdgSurface() const noexcept override { return m_xdgSurface; }
 
   static void handleXdgSurfaceConfigure(void* data, xdg_surface* surface, std::uint32_t serial);
   static void handleToplevelConfigure(

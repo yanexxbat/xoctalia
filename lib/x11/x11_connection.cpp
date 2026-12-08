@@ -159,9 +159,10 @@ namespace {
     return 0;
   }
 
-  constexpr std::array<const char*, 40> kCommonAtoms = {
+  constexpr std::array<const char*, 41> kCommonAtoms = {
       "UTF8_STRING",
       "WM_PROTOCOLS",
+      "_NET_WM_MOVERESIZE",
       "WM_DELETE_WINDOW",
       "WM_STATE",
       "_NET_SUPPORTED",
@@ -1608,6 +1609,15 @@ void X11Connection::handleEvent(xcb_generic_event_t* event) {
       sink->onX11Destroyed();
     } else if (ev->event == ev->window && m_foreignWindowCallback) {
       m_foreignWindowCallback(ev->window, ForeignWindowEvent::Destroyed, XCB_ATOM_NONE);
+    }
+    break;
+  }
+  case XCB_CLIENT_MESSAGE: {
+    const auto* ev = reinterpret_cast<const xcb_client_message_event_t*>(event);
+    if (ev->format == 32 && ev->type == atom("WM_PROTOCOLS") && ev->data.data32[0] == atom("WM_DELETE_WINDOW")) {
+      if (auto* sink = sinkFor(ev->window)) {
+        sink->onX11CloseRequest();
+      }
     }
     break;
   }

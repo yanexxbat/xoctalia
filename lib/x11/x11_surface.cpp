@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <ranges>
 #include <unistd.h>
@@ -212,13 +213,14 @@ void X11Surface::setWindowProperties() {
   xcb_connection_t* conn = m_connection.xcb();
   const xcb_atom_t utf8 = m_connection.atom("UTF8_STRING");
 
+  const std::string& title = m_config.title.empty() ? m_config.name : m_config.title;
   xcb_change_property(
       conn, XCB_PROP_MODE_REPLACE, m_window, XCB_ATOM_WM_NAME, XCB_ATOM_STRING, 8,
-      static_cast<std::uint32_t>(m_config.name.size()), m_config.name.data()
+      static_cast<std::uint32_t>(title.size()), title.data()
   );
   xcb_change_property(
       conn, XCB_PROP_MODE_REPLACE, m_window, m_connection.atom("_NET_WM_NAME"), utf8, 8,
-      static_cast<std::uint32_t>(m_config.name.size()), m_config.name.data()
+      static_cast<std::uint32_t>(title.size()), title.data()
   );
   std::string wmClass = m_config.name;
   wmClass.push_back('\0');
@@ -280,7 +282,9 @@ void X11Surface::setWindowProperties() {
   }
 
   xcb_icccm_wm_hints_t hints{};
-  xcb_icccm_wm_hints_set_input(&hints, m_config.keyboard != X11Keyboard::None ? 1 : 0);
+  xcb_icccm_wm_hints_set_input(
+      &hints, m_config.keyboard != X11Keyboard::None || m_config.role == X11SurfaceRole::Normal ? 1 : 0
+  );
   xcb_icccm_wm_hints_set_normal(&hints);
   xcb_icccm_set_wm_hints(conn, m_window, &hints);
 
@@ -289,6 +293,12 @@ void X11Surface::setWindowProperties() {
   xcb_icccm_size_hints_set_size(
       &sizeHints, 1, static_cast<std::int32_t>(m_geometry.width), static_cast<std::int32_t>(m_geometry.height)
   );
+  if (m_config.role == X11SurfaceRole::Normal && (m_minWidth > 0 || m_minHeight > 0)) {
+    xcb_icccm_size_hints_set_min_size(
+        &sizeHints, static_cast<std::int32_t>(toPixels(static_cast<std::int32_t>(m_minWidth))),
+        static_cast<std::int32_t>(toPixels(static_cast<std::int32_t>(m_minHeight)))
+    );
+  }
   if (m_config.role != X11SurfaceRole::Normal) {
     // Shell windows have the size the shell gives them.
     xcb_icccm_size_hints_set_min_size(
@@ -475,6 +485,37 @@ void X11Surface::requestSize(std::uint32_t width, std::uint32_t height) {
   m_config.width = width;
   m_config.height = height;
   applyGeometry();
+}
+
+std::pair<std::int32_t, std::int32_t> X11Surface::queryRootPosition() const {
+  if (m_window == XCB_WINDOW_NONE) {
+    return {m_geometry.x, m_geometry.y};
+  }
+  xcb_translate_coordinates_reply_t* reply = xcb_translate_coordinates_reply(
+      m_connection.xcb(), xcb_translate_coordinates(m_connection.xcb(), m_window, m_connection.root(), 0, 0), nullptr
+  );
+  if (reply == nullptr) {
+    return {m_geometry.x, m_geometry.y};
+  }
+  const std::pair<std::int32_t, std::int32_t> position{reply->dst_x, reply->dst_y};
+  std::free(reply);
+  return position;
+}
+
+void X11Surface::setTitle(const std::string& title) {
+  m_config.title = title;
+  if (m_window != XCB_WINDOW_NONE) {
+    setWindowProperties();
+    m_connection.flush();
+  }
+}
+
+void X11Surface::setWmClass(const std::string& wmClass) {
+  m_config.wmClass = wmClass;
+  if (m_window != XCB_WINDOW_NONE) {
+    setWindowProperties();
+    m_connection.flush();
+  }
 }
 
 void X11Surface::setAnchorAndSize(std::uint32_t anchor, std::uint32_t width, std::uint32_t height) {
@@ -1041,6 +1082,53 @@ void X11Surface::onX11Focus(bool focused) {
   if (m_focusCallback && !m_keyboardGrabbed) {
     m_focusCallback(focused);
   }
+}
+
+void X11Surface::onX11CloseRequest() {
+  if (m_closeRequestCallback) {
+    m_closeRequestCallback();
+  }
+}
+
+void X11Surface::setMinSize(std::uint32_t width, std::uint32_t height) {
+  m_minWidth = width;
+  m_minHeight = height;
+  if (m_window != XCB_WINDOW_NONE && m_config.role == X11SurfaceRole::Normal) {
+    setWindowProperties();
+    m_connection.flush();
+  }
+}
+
+void X11Surface::beginMove(std::uint32_t button) {
+  if (m_window == XCB_WINDOW_NONE || m_config.role != X11SurfaceRole::Normal) {
+    return;
+  }
+  xcb_query_pointer_reply_t* pointer =
+      xcb_query_pointer_reply(m_connection.xcb(), xcb_query_pointer(m_connection.xcb(), m_connection.root()), nullptr);
+  if (pointer == nullptr) {
+    return;
+  }
+  const std::int32_t rootX = pointer->root_x;
+  const std::int32_t rootY = pointer->root_y;
+  std::free(pointer);
+  // The window manager grabs the pointer for the move; our own implicit grab from the press must end first.
+  xcb_ungrab_pointer(m_connection.xcb(), XCB_CURRENT_TIME);
+  constexpr std::uint32_t kMoveResizeMove = 8;
+  xcb_client_message_event_t event{};
+  event.response_type = XCB_CLIENT_MESSAGE;
+  event.format = 32;
+  event.window = m_window;
+  event.type = m_connection.atom("_NET_WM_MOVERESIZE");
+  event.data.data32[0] = static_cast<std::uint32_t>(rootX);
+  event.data.data32[1] = static_cast<std::uint32_t>(rootY);
+  event.data.data32[2] = kMoveResizeMove;
+  event.data.data32[3] = button;
+  event.data.data32[4] = 1; // source: application
+  xcb_send_event(
+      m_connection.xcb(), 0, m_connection.root(),
+      XCB_EVENT_MASK_SUBSTRUCTURE_REDIRECT | XCB_EVENT_MASK_SUBSTRUCTURE_NOTIFY, reinterpret_cast<const char*>(&event)
+  );
+  m_connection.flush();
 }
 
 void X11Surface::onX11Destroyed() {

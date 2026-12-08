@@ -1087,6 +1087,7 @@ if noctalia_ui_x11_found
     'src/shell/x11/x11_shell_backend.cpp',
     'src/shell/x11/x11_layer_surface.cpp',
     'src/shell/x11/x11_popup_surface.cpp',
+    'src/shell/x11/x11_toplevel_surface.cpp',
     'src/shell/x11/x11_toplevels.cpp',
     'src/shell/x11/x11_idle_notifier.cpp',
     'src/shell/x11/x11_clipboard.cpp',

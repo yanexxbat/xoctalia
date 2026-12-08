@@ -18,7 +18,7 @@
 #include "ui/controls/roving_list_nav.h"
 #include "ui/controls/scroll_view.h"
 #include "ui/controls/select_dropdown_popup.h"
-#include "wayland/toplevel_surface.h"
+#include "wayland/toplevel_window.h"
 
 #include <cstdint>
 #include <functional>
@@ -299,7 +299,7 @@ private:
 
   // m_sceneRoot must be destroyed before m_animations — ~Node() calls cancelForOwner().
   AnimationManager m_animations;
-  std::unique_ptr<ToplevelSurface> m_surface;
+  std::unique_ptr<ToplevelWindow> m_surface;
   float m_textScale = 1.0F;
   std::unique_ptr<Node> m_sceneRoot;
   Flex* m_mainContainer = nullptr; // Outer Flex inside m_sceneRoot, sized to the window

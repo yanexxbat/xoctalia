@@ -12,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 class AnimationManager;
@@ -60,6 +61,7 @@ struct X11SurfaceConfig {
   X11SurfaceRole role = X11SurfaceRole::Dock;
   std::string name = "noctalia";    // WM_NAME / _NET_WM_NAME and WM_CLASS instance (compositor rules key on it)
   std::string wmClass = "noctalia"; // WM_CLASS class
+  std::string title;                // WM_NAME / _NET_WM_NAME when set (Normal windows); otherwise `name`
   std::uint32_t anchor = 0;
   std::uint32_t width = 0;
   std::uint32_t height = 0;
@@ -104,6 +106,14 @@ public:
   void setKeyboardEventCallback(KeyboardCallback callback) { m_keyboardCallback = std::move(callback); }
   void setFocusCallback(FocusCallback callback) { m_focusCallback = std::move(callback); }
   void setClosedCallback(ClosedCallback callback) { m_closedCallback = std::move(callback); }
+  // Normal windows: the window manager asked to close the window (WM_DELETE_WINDOW). Without a callback nothing
+  // happens; the owner decides (it usually destroys the surface, never from inside this callback).
+  void setCloseRequestCallback(std::function<void()> callback) { m_closeRequestCallback = std::move(callback); }
+  // Normal windows: minimum size in logical pixels (WM_NORMAL_HINTS).
+  void setMinSize(std::uint32_t width, std::uint32_t height);
+  // Normal windows: let the window manager move the window with the pointer (_NET_WM_MOVERESIZE) while `button`
+  // (X button number) is held. Window managers without the hint ignore it.
+  void beginMove(std::uint32_t button);
   // Like a Wayland frame callback: runs one refresh interval after a rendered frame.
   void setFrameDoneCallback(std::function<void()> callback) { m_frameDoneCallback = std::move(callback); }
 
@@ -124,6 +134,8 @@ public:
 
   // Placement, in logical pixels. Each call re-applies geometry (and struts) at once.
   void requestSize(std::uint32_t width, std::uint32_t height);
+  void setTitle(const std::string& title);
+  void setWmClass(const std::string& wmClass);
   void setAnchorAndSize(std::uint32_t anchor, std::uint32_t width, std::uint32_t height);
   void setMargins(std::int32_t top, std::int32_t right, std::int32_t bottom, std::int32_t left);
   void setExclusiveZone(std::int32_t exclusiveZone);
@@ -132,6 +144,9 @@ public:
   // Absolute placement in root pixels (popups), replacing the anchor rules. Applied at once on a live window.
   void setFixedGeometry(std::int32_t x, std::int32_t y, std::uint32_t width, std::uint32_t height);
   [[nodiscard]] std::int32_t rootX() const noexcept { return m_geometry.x; }
+  // The window's current root position from the server (pixels). For managed windows, which the WM moves and may
+  // reparent; shell windows know theirs (rootX/rootY).
+  [[nodiscard]] std::pair<std::int32_t, std::int32_t> queryRootPosition() const;
   [[nodiscard]] std::int32_t rootY() const noexcept { return m_geometry.y; }
   [[nodiscard]] std::uint32_t pixelWidth() const noexcept { return m_geometry.width; }
   [[nodiscard]] std::uint32_t pixelHeight() const noexcept { return m_geometry.height; }
@@ -181,6 +196,7 @@ public:
   void onX11Key(const KeyboardEvent& event) override;
   void onX11Focus(bool focused) override;
   void onX11Destroyed() override;
+  void onX11CloseRequest() override;
 
 private:
   struct PixelGeometry {
@@ -248,6 +264,9 @@ private:
   KeyboardCallback m_keyboardCallback;
   FocusCallback m_focusCallback;
   ClosedCallback m_closedCallback;
+  std::function<void()> m_closeRequestCallback;
+  std::uint32_t m_minWidth = 0;
+  std::uint32_t m_minHeight = 0;
   std::function<void()> m_frameDoneCallback;
   bool m_frameDonePending = false;
 

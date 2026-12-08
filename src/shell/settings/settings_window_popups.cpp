@@ -36,7 +36,7 @@
 #include "ui/popup_parent.h"
 #include "util/file_utils.h"
 #include "util/string_utils.h"
-#include "wayland/toplevel_surface.h"
+#include "wayland/toplevel_window.h"
 #include "wayland/wayland_connection.h"
 #include "wayland/wayland_seat.h"
 
@@ -82,7 +82,7 @@ namespace {
     return i18n::tr("settings.calendar-accounts.secret-service-error");
   }
 
-  XdgPopupParent popupParentFor(ToplevelSurface& surface, wl_output* output, std::uint32_t serial) {
+  XdgPopupParent popupParentFor(ToplevelWindow& surface, wl_output* output, std::uint32_t serial) {
     return XdgPopupParent{
         .xdgSurface = surface.xdgSurface(),
         .wlSurface = surface.wlSurface(),

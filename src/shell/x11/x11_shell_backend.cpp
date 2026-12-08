@@ -2,6 +2,7 @@
 
 #include "shell/lockscreen/foreign_session_lock.h"
 #include "shell/x11/x11_session_lock.h"
+#include "shell/x11/x11_toplevel_surface.h"
 
 #include "core/deferred_call.h"
 #include "core/input/input_events.h"
@@ -54,6 +55,7 @@ X11ShellBackend::~X11ShellBackend() {
   if (m_installed) {
     setForeignLayerSurfaceFactory({});
     setForeignPopupWindowFactory({});
+  setForeignToplevelWindowFactory({});
     setForeignSessionLockFactory({});
     m_wayland.setForeignDisplaySource(nullptr);
   }
@@ -66,6 +68,9 @@ bool X11ShellBackend::connect(std::string& error) {
   m_wayland.setForeignDisplaySource(this);
   setForeignLayerSurfaceFactory([this](LayerSurfaceConfig config) { return createLayerSurface(std::move(config)); });
   setForeignPopupWindowFactory([this] { return createPopupWindow(); });
+  setForeignToplevelWindowFactory([this]() -> std::unique_ptr<ToplevelWindow> {
+    return std::make_unique<X11ToplevelSurface>(*this);
+  });
   setForeignSessionLockFactory([this](ForeignSessionLock::Events events) -> std::unique_ptr<ForeignSessionLock> {
     return std::make_unique<X11SessionLock>(*this, std::move(events));
   });
@@ -242,6 +247,15 @@ X11LayerSurface* X11ShellBackend::layerSurfaceFor(zwlr_layer_surface_v1* identit
   for (X11ShellWindow* window : m_surfaces) {
     if (auto* layer = dynamic_cast<X11LayerSurface*>(window); layer != nullptr && layer->layerSurface() == identity) {
       return layer;
+    }
+  }
+  return nullptr;
+}
+
+X11ToplevelSurface* X11ShellBackend::toplevelFor(xdg_surface* identity) const {
+  for (X11ShellWindow* window : m_surfaces) {
+    if (auto* toplevel = dynamic_cast<X11ToplevelSurface*>(window); toplevel != nullptr && toplevel->xdgSurface() == identity) {
+      return toplevel;
     }
   }
   return nullptr;

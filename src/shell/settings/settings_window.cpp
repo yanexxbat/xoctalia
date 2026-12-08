@@ -34,7 +34,7 @@
 #include "ui/split_pane_focus.h"
 #include "ui/style.h"
 #include "util/clamp.h"
-#include "wayland/toplevel_surface.h"
+#include "wayland/toplevel_window.h"
 #include "wayland/wayland_connection.h"
 
 #include <algorithm>
@@ -129,7 +129,7 @@ namespace {
     return event.utf32 > 0x20U && event.utf32 != 0x7FU;
   }
 
-  void requestSceneInvalidation(Node* sceneRoot, ToplevelSurface* surface) {
+  void requestSceneInvalidation(Node* sceneRoot, ToplevelWindow* surface) {
     if (sceneRoot == nullptr || surface == nullptr) {
       return;
     }
@@ -430,7 +430,7 @@ void SettingsWindow::open(std::string context) {
     m_selectedSection = std::move(context);
   }
 
-  if (m_wayland == nullptr || m_renderContext == nullptr || !m_wayland->hasXdgShell()) {
+  if (m_wayland == nullptr || m_renderContext == nullptr || !toplevelWindowsAvailable(*m_wayland)) {
     return;
   }
 
@@ -460,7 +460,10 @@ void SettingsWindow::open(std::string context) {
   }
   m_output = output;
 
-  m_surface = std::make_unique<ToplevelSurface>(*m_wayland);
+  m_surface = createToplevelWindow(*m_wayland);
+  if (m_surface == nullptr) {
+    return;
+  }
   m_surface->setRenderContext(m_renderContext);
   m_surface->renderTarget().setTextScale(m_textScale);
   m_surface->setAnimationManager(&m_animations);

@@ -4,6 +4,7 @@
 #include "core/log.h"
 #include "shell/x11/x11_layer_surface.h"
 #include "shell/x11/x11_shell_backend.h"
+#include "shell/x11/x11_toplevel_surface.h"
 
 #include <algorithm>
 #include <cmath>
@@ -156,11 +157,14 @@ bool X11PopupSurface::initialize(
 }
 
 bool X11PopupSurface::initializeAsChild(xdg_surface* parentXdgSurface, wl_output* output, PopupSurfaceConfig config) {
-  if (m_backend.popupFor(parentXdgSurface) == nullptr) {
-    kLog.warn("submenu skipped: its parent is not an X11 popup");
+  if (m_backend.popupFor(parentXdgSurface) != nullptr) {
+    m_parentPopup = parentXdgSurface;
+  } else if (m_backend.toplevelFor(parentXdgSurface) != nullptr) {
+    m_parentToplevel = parentXdgSurface;
+  } else {
+    kLog.warn("popup skipped: its parent is not an X11 shell window");
     return false;
   }
-  m_parentPopup = parentXdgSurface;
   return start(output, config);
 }
 
@@ -175,6 +179,16 @@ std::optional<X11PopupSurface::ParentFrame> X11PopupSurface::parentFrame() const
     if (X11PopupSurface* popup = m_backend.popupFor(m_parentPopup); popup != nullptr) {
       const X11Surface& window = popup->m_surface;
       return ParentFrame{.rootX = window.rootX(), .rootY = window.rootY(), .monitorId = window.monitorId()};
+    }
+  }
+  if (m_parentToplevel != nullptr) {
+    if (X11ToplevelSurface* toplevel = m_backend.toplevelFor(m_parentToplevel); toplevel != nullptr) {
+      const X11Surface& window = toplevel->x11Surface();
+      const auto [rootX, rootY] = window.queryRootPosition();
+      const X11Monitor* monitor = m_backend.connection().monitorAt(rootX, rootY);
+      return ParentFrame{
+          .rootX = rootX, .rootY = rootY, .monitorId = monitor != nullptr ? monitor->id : window.monitorId()
+      };
     }
   }
   return std::nullopt;

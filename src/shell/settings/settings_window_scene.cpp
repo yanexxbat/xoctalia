@@ -45,7 +45,7 @@
 #include "ui/style.h"
 #include "util/string_utils.h"
 #include "util/sys_utils.h"
-#include "wayland/toplevel_surface.h"
+#include "wayland/toplevel_window.h"
 #include "wayland/wayland_connection.h"
 
 #include <algorithm>

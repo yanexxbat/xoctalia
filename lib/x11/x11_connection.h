@@ -54,6 +54,8 @@ public:
   virtual void onX11Key(const KeyboardEvent& event) = 0;
   virtual void onX11Focus(bool focused) = 0;
   virtual void onX11Destroyed() = 0;
+  // WM_PROTOCOLS / WM_DELETE_WINDOW from the window manager (managed windows only).
+  virtual void onX11CloseRequest() {}
 };
 
 // X11 transport: an Xlib Display used only by EGL (its X11 platform needs one) and a separate XCB connection for

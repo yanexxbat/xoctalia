@@ -265,3 +265,27 @@ void ToplevelSurface::destroyRoleObjects() {
     m_xdgSurface = nullptr;
   }
 }
+
+namespace {
+
+  ForeignToplevelWindowFactory& foreignToplevelFactory() {
+    static ForeignToplevelWindowFactory factory;
+    return factory;
+  }
+
+} // namespace
+
+std::unique_ptr<ToplevelWindow> createToplevelWindow(WaylandConnection& connection) {
+  if (!connection.isConnected()) {
+    return foreignToplevelFactory() ? foreignToplevelFactory()() : nullptr;
+  }
+  return std::make_unique<ToplevelSurface>(connection);
+}
+
+bool toplevelWindowsAvailable(const WaylandConnection& connection) {
+  return connection.isConnected() ? connection.hasXdgShell() : static_cast<bool>(foreignToplevelFactory());
+}
+
+void setForeignToplevelWindowFactory(ForeignToplevelWindowFactory factory) {
+  foreignToplevelFactory() = std::move(factory);
+}

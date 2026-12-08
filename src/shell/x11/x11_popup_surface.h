@@ -92,6 +92,7 @@ private:
   PopupSurfaceConfig m_config;
   zwlr_layer_surface_v1* m_parentLayer = nullptr;
   xdg_surface* m_parentPopup = nullptr;
+  xdg_surface* m_parentToplevel = nullptr; // a managed window (settings): its position is queried, the WM moves it
   std::int32_t m_configuredX = 0;
   std::int32_t m_configuredY = 0;
   bool m_registered = false;
