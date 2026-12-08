@@ -75,6 +75,11 @@ X11Surface::PixelGeometry X11Surface::computeGeometry(const X11Monitor& monitor)
   if (m_fixedGeometry.has_value()) {
     return *m_fixedGeometry;
   }
+  // Layer-shell rule: exclusive zone 0 keeps out of the edges our docks reserve, -1 ignores them.
+  std::array<std::int32_t, 4> reserved{};
+  if (m_config.exclusiveZone == 0) {
+    reserved = m_connection.reservedEdges(m_monitorId);
+  }
   const std::uint32_t anchor = m_config.anchor;
   const bool left = (anchor & X11Anchor::Left) != 0;
   const bool right = (anchor & X11Anchor::Right) != 0;
@@ -85,8 +90,8 @@ X11Surface::PixelGeometry X11Surface::computeGeometry(const X11Monitor& monitor)
   const auto mr = static_cast<std::int32_t>(toPixels(m_config.marginRight));
   const auto mb = static_cast<std::int32_t>(toPixels(m_config.marginBottom));
   const auto ml = static_cast<std::int32_t>(toPixels(m_config.marginLeft));
-  const auto monW = static_cast<std::int32_t>(monitor.width);
-  const auto monH = static_cast<std::int32_t>(monitor.height);
+  const auto monW = std::max(1, static_cast<std::int32_t>(monitor.width) - reserved[1] - reserved[3]);
+  const auto monH = std::max(1, static_cast<std::int32_t>(monitor.height) - reserved[0] - reserved[2]);
 
   std::int32_t w = static_cast<std::int32_t>(toPixels(static_cast<std::int32_t>(m_config.width)));
   std::int32_t h = static_cast<std::int32_t>(toPixels(static_cast<std::int32_t>(m_config.height)));
@@ -118,8 +123,8 @@ X11Surface::PixelGeometry X11Surface::computeGeometry(const X11Monitor& monitor)
   }
 
   return {
-      .x = monitor.x + x,
-      .y = monitor.y + y,
+      .x = monitor.x + reserved[3] + x,
+      .y = monitor.y + reserved[0] + y,
       .width = static_cast<std::uint32_t>(w),
       .height = static_cast<std::uint32_t>(h),
   };
@@ -317,7 +322,11 @@ void X11Surface::setWindowProperties() {
 }
 
 void X11Surface::applyStrut() {
-  if (m_window == XCB_WINDOW_NONE || m_config.role != X11SurfaceRole::Dock) {
+  if (m_window == XCB_WINDOW_NONE) {
+    return;
+  }
+  if (m_config.role != X11SurfaceRole::Dock) {
+    m_connection.setReservation(m_window, m_monitorId, {});
     return;
   }
   xcb_connection_t* conn = m_connection.xcb();
@@ -325,6 +334,7 @@ void X11Surface::applyStrut() {
   const xcb_atom_t plain = m_connection.atom("_NET_WM_STRUT");
   const X11Monitor* monitor = m_connection.findMonitor(m_monitorId);
   if (monitor == nullptr || m_config.exclusiveZone <= 0) {
+    m_connection.setReservation(m_window, m_monitorId, {});
     xcb_delete_property(conn, m_window, partial);
     xcb_delete_property(conn, m_window, plain);
     return;
@@ -339,6 +349,7 @@ void X11Surface::applyStrut() {
   const std::int64_t monR = monX + monitor->width;
   const std::int64_t monB = monY + monitor->height;
   std::array<std::int64_t, 12> s{};
+  std::array<std::int32_t, 4> edges{}; // top, right, bottom, left on this monitor
   const std::uint32_t anchor = m_config.anchor;
   const bool left = (anchor & X11Anchor::Left) != 0;
   const bool right = (anchor & X11Anchor::Right) != 0;
@@ -349,26 +360,32 @@ void X11Surface::applyStrut() {
   };
   // The exclusive edge is the single anchored edge that is not part of a stretched axis (layer-shell rule).
   if (top && !bottom) {
-    s[2] = monY + zone(m_config.marginTop);
+    edges[0] = static_cast<std::int32_t>(zone(m_config.marginTop));
+    s[2] = monY + edges[0];
     s[8] = monX;
     s[9] = monR - 1;
   } else if (bottom && !top) {
-    s[3] = (screenH - monB) + zone(m_config.marginBottom);
+    edges[2] = static_cast<std::int32_t>(zone(m_config.marginBottom));
+    s[3] = (screenH - monB) + edges[2];
     s[10] = monX;
     s[11] = monR - 1;
   } else if (left && !right) {
-    s[0] = monX + zone(m_config.marginLeft);
+    edges[3] = static_cast<std::int32_t>(zone(m_config.marginLeft));
+    s[0] = monX + edges[3];
     s[4] = monY;
     s[5] = monB - 1;
   } else if (right && !left) {
-    s[1] = (screenW - monR) + zone(m_config.marginRight);
+    edges[1] = static_cast<std::int32_t>(zone(m_config.marginRight));
+    s[1] = (screenW - monR) + edges[1];
     s[6] = monY;
     s[7] = monB - 1;
   } else {
+    m_connection.setReservation(m_window, m_monitorId, {});
     xcb_delete_property(conn, m_window, partial);
     xcb_delete_property(conn, m_window, plain);
     return;
   }
+  m_connection.setReservation(m_window, m_monitorId, edges);
   std::array<std::uint32_t, 12> values{};
   for (std::size_t i = 0; i < values.size(); ++i) {
     values[i] = static_cast<std::uint32_t>(std::max<std::int64_t>(0, s[i]));

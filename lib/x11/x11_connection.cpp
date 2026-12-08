@@ -1212,6 +1212,53 @@ void X11Connection::registerWindow(xcb_window_t window, X11WindowEventSink* sink
 void X11Connection::unregisterWindow(xcb_window_t window) {
   m_sinks.erase(window);
   m_windowCursorShape.erase(window);
+  if (m_reservations.erase(window) != 0) {
+    scheduleReservationsChanged();
+  }
+}
+
+void X11Connection::setReservation(
+    xcb_window_t window, std::uint32_t monitorId, const std::array<std::int32_t, 4>& edges
+) {
+  const bool clear = edges == std::array<std::int32_t, 4>{};
+  const auto it = m_reservations.find(window);
+  if (it == m_reservations.end() ? clear : (it->second.monitorId == monitorId && it->second.edges == edges)) {
+    return;
+  }
+  if (clear) {
+    m_reservations.erase(it);
+  } else {
+    m_reservations[window] = Reservation{.monitorId = monitorId, .edges = edges};
+  }
+  scheduleReservationsChanged();
+}
+
+std::array<std::int32_t, 4> X11Connection::reservedEdges(std::uint32_t monitorId) const noexcept {
+  std::array<std::int32_t, 4> total{};
+  for (const auto& [window, reservation] : m_reservations) {
+    if (reservation.monitorId == monitorId) {
+      for (std::size_t i = 0; i < total.size(); ++i) {
+        total[i] += reservation.edges[i]; // docks on one edge stack, as layer-shell exclusive zones do
+      }
+    }
+  }
+  return total;
+}
+
+void X11Connection::scheduleReservationsChanged() {
+  if (m_reservationsChangeQueued) {
+    return;
+  }
+  m_reservationsChangeQueued = true;
+  DeferredCall::callLater([this, alive = std::weak_ptr<int>(m_alive)] {
+    if (alive.expired()) {
+      return;
+    }
+    m_reservationsChangeQueued = false;
+    if (m_reservationsChangedCallback) {
+      m_reservationsChangedCallback();
+    }
+  });
 }
 
 X11WindowEventSink* X11Connection::sinkFor(xcb_window_t window) const {

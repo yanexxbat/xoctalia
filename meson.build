@@ -1505,6 +1505,15 @@ if build_tests
   )
   test('idle_manager', idle_manager_exe)
 
+  if noctalia_ui_x11_found
+    x11_reservations_exe = executable('x11_reservations_test',
+      sources: files('tests/x11_reservations_test.cpp'),
+      dependencies: [noctalia_core_dep, noctalia_ui_x11_dep],
+      override_options: ['b_ndebug=false'],
+    )
+    test('x11_reservations', x11_reservations_exe)
+  endif
+
   brightness_service_exe = executable('brightness_service_test',
     sources: files('tests/brightness_service_test.cpp'),
     dependencies: [noctalia_core_dep, wayland_server_dep],

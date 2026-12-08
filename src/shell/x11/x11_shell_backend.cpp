@@ -109,6 +109,11 @@ bool X11ShellBackend::connect(std::string& error) {
       surface->x11Surface().syncMonitor();
     }
   });
+  m_x11.setReservationsChangedCallback([this] {
+    for (X11ShellWindow* surface : std::vector<X11ShellWindow*>(m_surfaces)) {
+      surface->x11Surface().syncMonitor(); // re-places exclusive-zone-0 surfaces around the docks
+    }
+  });
   publishOutputs();
   return true;
 }

@@ -118,6 +118,12 @@ public:
   [[nodiscard]] const X11Monitor* primaryMonitor() const noexcept;
   [[nodiscard]] const X11Monitor* monitorAt(std::int32_t x, std::int32_t y) const noexcept;
   void setMonitorsChangedCallback(ChangeCallback callback) { m_monitorsChangedCallback = std::move(callback); }
+  // Edges our own docks reserve on a monitor (pixels: top, right, bottom, left), i.e. their layer-shell exclusive
+  // zones. Surfaces with exclusive zone 0 are placed in what is left; all zeros clears. The callback runs deferred,
+  // once per burst of changes.
+  void setReservation(xcb_window_t window, std::uint32_t monitorId, const std::array<std::int32_t, 4>& edges);
+  [[nodiscard]] std::array<std::int32_t, 4> reservedEdges(std::uint32_t monitorId) const noexcept;
+  void setReservationsChangedCallback(ChangeCallback callback) { m_reservationsChangedCallback = std::move(callback); }
   // Screen (root window) size in pixels.
   [[nodiscard]] std::uint32_t screenWidth() const noexcept;
   [[nodiscard]] std::uint32_t screenHeight() const noexcept;
@@ -285,6 +291,14 @@ private:
   std::vector<X11Monitor> m_monitors;
   ChangeCallback m_monitorsChangedCallback;
   bool m_monitorRefreshQueued = false;
+  struct Reservation {
+    std::uint32_t monitorId = 0;
+    std::array<std::int32_t, 4> edges{};
+  };
+  std::unordered_map<xcb_window_t, Reservation> m_reservations;
+  ChangeCallback m_reservationsChangedCallback;
+  bool m_reservationsChangeQueued = false;
+  void scheduleReservationsChanged();
   float m_uiScale = 1.0F;
 
   bool m_compositorRunning = false;
