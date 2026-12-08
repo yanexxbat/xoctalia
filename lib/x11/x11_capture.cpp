@@ -213,3 +213,42 @@ captureScreenRect(X11Connection& connection, int x, int y, int width, int height
   }
   return canvas;
 }
+
+std::optional<X11CaptureImage> captureWindowContents(X11Connection& connection, std::uint32_t window, std::string& error) {
+  xcb_connection_t* conn = connection.xcb();
+  if (conn == nullptr || window == XCB_WINDOW_NONE) {
+    error = "no X connection or window";
+    return std::nullopt;
+  }
+  const auto attributesCookie = xcb_get_window_attributes(conn, window);
+  const auto geometryCookie = xcb_get_geometry(conn, window);
+  Reply<xcb_get_window_attributes_reply_t> attributes(xcb_get_window_attributes_reply(conn, attributesCookie, nullptr));
+  Reply<xcb_get_geometry_reply_t> geometry(xcb_get_geometry_reply(conn, geometryCookie, nullptr));
+  if (attributes == nullptr || geometry == nullptr) {
+    error = "window is gone";
+    return std::nullopt;
+  }
+  if (attributes->map_state != XCB_MAP_STATE_VIEWABLE) {
+    error = "window is not viewable";
+    return std::nullopt;
+  }
+  if (geometry->depth != 24 && geometry->depth != 32) {
+    error = "unsupported window depth";
+    return std::nullopt;
+  }
+  const Rect content{0, 0, geometry->width, geometry->height};
+  if (content.width <= 0 || content.height <= 0) {
+    error = "empty window";
+    return std::nullopt;
+  }
+  X11CaptureImage canvas;
+  canvas.width = content.width;
+  canvas.height = content.height;
+  canvas.rgba.assign(static_cast<std::size_t>(canvas.width) * static_cast<std::size_t>(canvas.height) * 4U, 0);
+  for (std::size_t i = 3; i < canvas.rgba.size(); i += 4) {
+    canvas.rgba[i] = 255;
+  }
+  // Candidate coordinates relative to the window itself: GetImage offsets are content.x/y-relative.
+  captureWindow(conn, Candidate{window, content, geometry->depth}, content, canvas);
+  return canvas;
+}

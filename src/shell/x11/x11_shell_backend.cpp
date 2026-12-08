@@ -42,6 +42,7 @@ X11ShellBackend::~X11ShellBackend() {
     m_wayland.extension<ShellGlobals>().setForeignGammaControl(nullptr);
     m_wayland.extension<OutputPowerGlobals>().setForeignSetMode({});
     m_wayland.extension<ScreencopyGlobals>().setForeignCapture({});
+    m_wayland.extension<ImageCaptureGlobals>().setForeignToplevelCapture({});
     m_idleNotifier.reset();
   }
   if (m_outsideClickListener != 0) {
@@ -210,6 +211,29 @@ void X11ShellBackend::setIdleInhibited(bool inhibited) {
 
 void X11ShellBackend::attachToplevels(WaylandToplevels& model) {
   m_toplevels = std::make_unique<X11Toplevels>(*this, model);
+  model.setHandlesAreCaptureIdentities(true);
+  m_wayland.extension<ImageCaptureGlobals>().setForeignToplevelCapture(
+      [this](ext_foreign_toplevel_handle_v1* handle, std::string& error) { return captureToplevel(handle, error); }
+  );
+}
+
+std::optional<ScreencopyImage> X11ShellBackend::captureToplevel(ext_foreign_toplevel_handle_v1* handle, std::string& error) {
+  const xcb_window_t window = m_toplevels != nullptr
+      ? m_toplevels->windowFor(reinterpret_cast<zwlr_foreign_toplevel_handle_v1*>(handle))
+      : static_cast<xcb_window_t>(XCB_WINDOW_NONE);
+  if (window == XCB_WINDOW_NONE) {
+    error = "unknown window";
+    return std::nullopt;
+  }
+  std::optional<X11CaptureImage> captured = captureWindowContents(m_x11, window, error);
+  if (!captured.has_value()) {
+    return std::nullopt;
+  }
+  ScreencopyImage image;
+  image.width = captured->width;
+  image.height = captured->height;
+  image.rgba = std::move(captured->rgba);
+  return image;
 }
 
 std::unique_ptr<PopupWindow> X11ShellBackend::createPopupWindow() { return std::make_unique<X11PopupSurface>(*this); }

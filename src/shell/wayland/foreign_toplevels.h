@@ -55,7 +55,13 @@ public:
   std::optional<bool> toplevelMinimized(zwlr_foreign_toplevel_handle_v1* handle) const;
   void closeToplevel(zwlr_foreign_toplevel_handle_v1* handle);
 
-  template <typename Fn> void visitExtToplevelHandles(Fn&& fn) const { m_ext.visitExtHandles(std::forward<Fn>(fn)); }
+  template <typename Fn> void visitExtToplevelHandles(Fn&& fn) const {
+    if (m_wlr.handlesAreCaptureIdentities()) {
+      m_wlr.visitWlrHandles([&](zwlr_foreign_toplevel_handle_v1* handle) { fn(m_wlr.extIdentityFor(handle)); });
+      return;
+    }
+    m_ext.visitExtHandles(std::forward<Fn>(fn));
+  }
   template <typename Fn> void visitWlrToplevelHandles(Fn&& fn) const { m_wlr.visitWlrHandles(std::forward<Fn>(fn)); }
   template <typename Fn> void visitWlrToplevels(Fn&& fn) const { m_wlr.visitWlrToplevels(std::forward<Fn>(fn)); }
 

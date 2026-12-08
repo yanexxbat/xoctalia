@@ -1602,7 +1602,7 @@ void Bar::reload() {
   if (recreateForOrder) {
     kLog.info("bar order changed; recreating layer-shell surfaces");
     closeAllInstances();
-    if (wl_display_roundtrip(m_platform->display()) < 0) {
+    if (m_platform->display() != nullptr && wl_display_roundtrip(m_platform->display()) < 0) {
       const int roundtripErrno = errno;
       kLog.error(
           "Wayland roundtrip failed after destroying bar surfaces for order change: {}",
@@ -1694,7 +1694,7 @@ void Bar::reload() {
   // Drain pending Wayland events for the just-destroyed surfaces before
   // creating new ones. Without this, the roundtrip inside LayerSurface::initialize
   // reads stale closures for dead proxies, which libwayland drops without freeing.
-  if (destroyedAny && wl_display_roundtrip(m_platform->display()) < 0) {
+  if (destroyedAny && m_platform->display() != nullptr && wl_display_roundtrip(m_platform->display()) < 0) {
     const int roundtripErrno = errno;
     kLog.error(
         "Wayland roundtrip failed after destroying stale bar surfaces: {}",

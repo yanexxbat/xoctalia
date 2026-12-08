@@ -19,6 +19,7 @@ class X11LayerSurface;
 class X11PopupSurface;
 class X11ShellWindow;
 class X11Toplevels;
+struct ext_foreign_toplevel_handle_v1;
 class X11IdleNotifier;
 class X11Clipboard;
 class ClipboardService;
@@ -82,6 +83,8 @@ public:
   // The topmost Background-layer surface (wallpaper) on a monitor, if any.
   [[nodiscard]] X11LayerSurface* backgroundSurfaceFor(std::uint32_t monitorId) const;
 
+  // Window capture for ImageCaptureGlobals: the X11 toplevel behind a handle of attachToplevels' model.
+  std::optional<ScreencopyImage> captureToplevel(ext_foreign_toplevel_handle_v1* handle, std::string& error);
   // Screen capture for ScreencopyGlobals: the output (or a logical region of it), composed from the windows.
   std::optional<ScreencopyImage>
   captureOutput(wl_output* output, std::optional<LogicalRect> region, bool cursor, std::string& error);

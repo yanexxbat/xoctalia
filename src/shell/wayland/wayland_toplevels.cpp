@@ -388,6 +388,7 @@ std::vector<ToplevelInfo> WaylandToplevels::windowsForApp(
                   .identifier = appId + ":" + state.title,
                   .order = state.order,
                   .handle = handle,
+                  .extHandle = extIdentityFor(handle),
                   .outputAnnounced = state.sawOutputEnter,
                   .minimizeState =
                       state.ready ? std::optional(WindowMinimizeState{.minimized = state.minimized}) : std::nullopt,
@@ -427,6 +428,7 @@ std::vector<ToplevelInfo> WaylandToplevels::windowsWithoutAppId(wl_output* outpu
                 .identifier = state.title,
                 .order = state.order,
                 .handle = handle,
+                .extHandle = extIdentityFor(handle),
                 .outputAnnounced = state.sawOutputEnter,
                 .minimizeState =
                     state.ready ? std::optional(WindowMinimizeState{.minimized = state.minimized}) : std::nullopt,

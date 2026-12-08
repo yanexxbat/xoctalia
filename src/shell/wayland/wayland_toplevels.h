@@ -125,6 +125,14 @@ public:
   void onHandleOutputEnter(zwlr_foreign_toplevel_handle_v1* handle, wl_output* output);
   void onHandleOutputLeave(zwlr_foreign_toplevel_handle_v1* handle, wl_output* output);
 
+  // Foreign toplevel sources (X11) without ext-foreign-toplevel-list: their handles also serve as the capture
+  // identity (ToplevelInfo::extHandle), which ImageCaptureGlobals' foreign toplevel capture resolves.
+  void setHandlesAreCaptureIdentities(bool enabled) noexcept { m_handlesAreCaptureIdentities = enabled; }
+  [[nodiscard]] bool handlesAreCaptureIdentities() const noexcept { return m_handlesAreCaptureIdentities; }
+  [[nodiscard]] ext_foreign_toplevel_handle_v1* extIdentityFor(zwlr_foreign_toplevel_handle_v1* handle) const noexcept {
+    return m_handlesAreCaptureIdentities ? reinterpret_cast<ext_foreign_toplevel_handle_v1*>(handle) : nullptr;
+  }
+
   template <typename Fn> void visitWlrHandles(Fn&& fn) const {
     for (const auto& [handle, _] : m_handles) {
       if (handle != nullptr) {
@@ -180,6 +188,7 @@ private:
   ForeignToplevelActions* m_foreignActions = nullptr;
   std::unordered_map<zwlr_foreign_toplevel_handle_v1*, ToplevelState> m_handles;
   zwlr_foreign_toplevel_handle_v1* m_currentHandle = nullptr;
+  bool m_handlesAreCaptureIdentities = false;
   std::uint64_t m_generation = 0;
   std::uint64_t m_nextOrder = 0;
   ChangeCallback m_changeCallback;

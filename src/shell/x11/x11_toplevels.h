@@ -36,6 +36,9 @@ public:
   [[nodiscard]] bool minimize(zwlr_foreign_toplevel_handle_v1* handle) override;
   void close(zwlr_foreign_toplevel_handle_v1* handle) override;
 
+  // The client window behind a handle, or XCB_WINDOW_NONE.
+  [[nodiscard]] xcb_window_t windowFor(zwlr_foreign_toplevel_handle_v1* handle) const;
+
 private:
   struct Client {
     xcb_window_t window = XCB_WINDOW_NONE;

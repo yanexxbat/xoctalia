@@ -22,3 +22,8 @@ struct X11CaptureImage {
 // in the result. Without a compositing manager the same works on the plain framebuffer.
 [[nodiscard]] std::optional<X11CaptureImage>
 captureScreenRect(X11Connection& connection, int x, int y, int width, int height, bool includeCursor, std::string& error);
+
+// Captures one window's own contents (its inside, border excluded), composed over black. Under a compositing manager
+// this is current even where other windows cover it; without one, covered parts show whatever is on top. Fails for
+// windows that are not viewable (unmapped, on another workspace of a WM that unmaps them).
+std::optional<X11CaptureImage> captureWindowContents(X11Connection& connection, std::uint32_t window, std::string& error);

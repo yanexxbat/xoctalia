@@ -2,6 +2,7 @@
 
 #include "capture/screencopy_capture.h"
 #include "core/timer_manager.h"
+#include "shell/wayland/capture_globals.h"
 
 #include <functional>
 #include <memory>
@@ -30,12 +31,20 @@ public:
   ~ToplevelThumbnailCapture();
 
   bool available() const noexcept;
-  bool busy() const noexcept { return m_pending != nullptr; }
+  bool busy() const noexcept { return m_pending != nullptr || m_foreignResult != nullptr; }
   void capture(ext_foreign_toplevel_handle_v1* handle, int maxWidth, int maxHeight, CompletionCallback onComplete);
   void cancelInFlight();
 
 private:
   friend struct ToplevelThumbnailCapturePending;
+  struct ForeignResult {
+    std::optional<ScreencopyImage> image;
+    std::string error;
+  };
+  void captureForeign(
+      const ImageCaptureGlobals::ForeignToplevelCapture& foreign, ext_foreign_toplevel_handle_v1* handle, int maxWidth,
+      int maxHeight, CompletionCallback onComplete
+  );
   void fail(std::string message);
   void finish(ScreencopyImage image);
 
@@ -43,5 +52,6 @@ private:
   ImageCaptureGlobals& m_imageCapture;
   std::unique_ptr<ToplevelThumbnailCapturePending> m_pending;
   CompletionCallback m_onComplete;
+  std::shared_ptr<ForeignResult> m_foreignResult;
   Timer m_timeout;
 };

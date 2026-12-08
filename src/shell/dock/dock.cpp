@@ -295,7 +295,7 @@ void Dock::reload() {
 
   closeAllInstances();
 
-  if (wl_display_roundtrip(m_platform->display()) < 0) {
+  if (m_platform->display() != nullptr && wl_display_roundtrip(m_platform->display()) < 0) {
     const int roundtripErrno = errno;
     kLog.error(
         "Wayland roundtrip failed while reloading dock surfaces: {}",

@@ -1,6 +1,9 @@
 #include "capture/toplevel_thumbnail_capture.h"
 
+#include "core/deferred_call.h"
+
 #include "capture/screencopy_util.h"
+#include "core/deferred_call.h"
 #include "ext-image-capture-source-v1-client-protocol.h"
 #include "ext-image-copy-capture-v1-client-protocol.h"
 #include "render/core/image_resize.h"
@@ -294,6 +297,9 @@ ToplevelThumbnailCapture::ToplevelThumbnailCapture(WaylandConnection& wayland)
 ToplevelThumbnailCapture::~ToplevelThumbnailCapture() { cancelInFlight(); }
 
 bool ToplevelThumbnailCapture::available() const noexcept {
+  if (m_imageCapture.foreignToplevelCapture()) {
+    return true;
+  }
   return m_imageCapture.copyCaptureManager() != nullptr
       && m_imageCapture.foreignToplevelSourceManager() != nullptr
       && m_wayland.shm() != nullptr
@@ -309,6 +315,10 @@ void ToplevelThumbnailCapture::capture(
     if (onComplete) {
       onComplete(std::nullopt, busy() ? "toplevel capture already in progress" : "toplevel capture unavailable");
     }
+    return;
+  }
+  if (const auto& foreign = m_imageCapture.foreignToplevelCapture(); foreign) {
+    captureForeign(foreign, handle, maxWidth, maxHeight, std::move(onComplete));
     return;
   }
   try {
@@ -347,9 +357,45 @@ void ToplevelThumbnailCapture::capture(
   }
 }
 
+void ToplevelThumbnailCapture::captureForeign(
+    const ImageCaptureGlobals::ForeignToplevelCapture& foreign, ext_foreign_toplevel_handle_v1* handle, int maxWidth,
+    int maxHeight, CompletionCallback onComplete
+) {
+  std::string error;
+  std::optional<ScreencopyImage> image = foreign(handle, error);
+  if (image.has_value() && (maxWidth > 0 || maxHeight > 0)) {
+    image = capture::makeToplevelThumbnail(
+        image->rgba, image->width, image->height, WL_SHM_FORMAT_ABGR8888, effectiveCaptureBound(maxWidth),
+        effectiveCaptureBound(maxHeight), WL_OUTPUT_TRANSFORM_NORMAL
+    );
+    if (!image.has_value()) {
+      error = "failed to scale window capture";
+    }
+  } else if (!image.has_value() && error.empty()) {
+    error = "window capture failed";
+  }
+  // Complete on the next loop turn, like the protocol path: callers start the next capture from the callback and
+  // check busy() right after capture() returns.
+  m_onComplete = std::move(onComplete);
+  m_foreignResult = std::make_shared<ForeignResult>(ForeignResult{std::move(image), std::move(error)});
+  DeferredCall::callLater([this, result = std::weak_ptr<ForeignResult>(m_foreignResult)] {
+    auto locked = result.lock();
+    if (locked == nullptr || locked != m_foreignResult) {
+      return; // cancelled, or this object is gone
+    }
+    m_foreignResult.reset();
+    if (locked->image.has_value()) {
+      finish(std::move(*locked->image));
+    } else {
+      fail(std::move(locked->error));
+    }
+  });
+}
+
 void ToplevelThumbnailCapture::cancelInFlight() {
   m_timeout.stop();
   m_pending.reset();
+  m_foreignResult.reset();
   m_onComplete = {};
 }
 

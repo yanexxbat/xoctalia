@@ -106,6 +106,9 @@ std::vector<ToplevelInfo> ForeignToplevels::windowsWithoutAppId(wl_output* outpu
 
 std::vector<ToplevelInfo>
 ForeignToplevels::extWindowsForApp(const std::string& idLower, const std::string& wmClassLower) const {
+  if (m_wlr.handlesAreCaptureIdentities()) {
+    return m_wlr.windowsForApp(idLower, wmClassLower, nullptr);
+  }
   if (!m_ext.isBound()) {
     return {};
   }
@@ -113,6 +116,9 @@ ForeignToplevels::extWindowsForApp(const std::string& idLower, const std::string
 }
 
 std::vector<ToplevelInfo> ForeignToplevels::extWindowsWithoutAppId() const {
+  if (m_wlr.handlesAreCaptureIdentities()) {
+    return m_wlr.windowsWithoutAppId(nullptr);
+  }
   return m_ext.isBound() ? m_ext.windowsWithoutAppId() : std::vector<ToplevelInfo>{};
 }
 

@@ -8,6 +8,7 @@
 #include <string>
 
 class WaylandConnection;
+struct ext_foreign_toplevel_handle_v1;
 struct ext_foreign_toplevel_image_capture_source_manager_v1;
 struct ext_image_copy_capture_manager_v1;
 struct ext_output_image_capture_source_manager_v1;
@@ -52,7 +53,17 @@ public:
     return m_foreignToplevelSourceManager;
   }
 
+  // Window capture without ext-image-copy-capture, from a foreign display backend (X11). Synchronous, native size.
+  // The handle is the identity the backend put into ToplevelInfo::extHandle.
+  using ForeignToplevelCapture =
+      std::function<std::optional<ScreencopyImage>(ext_foreign_toplevel_handle_v1* handle, std::string& error)>;
+  void setForeignToplevelCapture(ForeignToplevelCapture capture) { m_foreignToplevelCapture = std::move(capture); }
+  [[nodiscard]] const ForeignToplevelCapture& foreignToplevelCapture() const noexcept {
+    return m_foreignToplevelCapture;
+  }
+
 private:
+  ForeignToplevelCapture m_foreignToplevelCapture;
   ext_image_copy_capture_manager_v1* m_copyCaptureManager = nullptr;
   ext_output_image_capture_source_manager_v1* m_outputSourceManager = nullptr;
   ext_foreign_toplevel_image_capture_source_manager_v1* m_foreignToplevelSourceManager = nullptr;

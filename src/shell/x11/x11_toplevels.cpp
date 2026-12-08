@@ -54,6 +54,11 @@ zwlr_foreign_toplevel_handle_v1* X11Toplevels::handleOf(const Client& client) {
   return reinterpret_cast<zwlr_foreign_toplevel_handle_v1*>(const_cast<Client*>(&client));
 }
 
+xcb_window_t X11Toplevels::windowFor(zwlr_foreign_toplevel_handle_v1* handle) const {
+  const Client* client = clientFor(handle);
+  return client != nullptr ? client->window : static_cast<xcb_window_t>(XCB_WINDOW_NONE);
+}
+
 X11Toplevels::Client* X11Toplevels::clientFor(zwlr_foreign_toplevel_handle_v1* handle) const {
   for (const auto& [window, client] : m_clients) {
     if (handleOf(*client) == handle) {
@@ -100,7 +105,7 @@ void X11Toplevels::syncClientList() {
 void X11Toplevels::syncActiveWindow() {
   X11Connection& x11 = m_backend.connection();
   const auto active = x11.getCardinalProperty(x11.root(), x11.atom("_NET_ACTIVE_WINDOW"), XCB_ATOM_WINDOW);
-  const xcb_window_t next = active.empty() ? XCB_WINDOW_NONE : active.front();
+  const xcb_window_t next = active.empty() ? static_cast<xcb_window_t>(XCB_WINDOW_NONE) : static_cast<xcb_window_t>(active.front());
   if (next == m_activeWindow) {
     return;
   }
