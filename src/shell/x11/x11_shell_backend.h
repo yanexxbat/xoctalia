@@ -57,6 +57,8 @@ public:
   // Wayland panels learn about such clicks through a fullscreen click shield; on X11 the press is seen through
   // XInput2 raw events and also reaches the window that was clicked.
   void setOutsideClickCallback(std::function<void()> callback) { m_outsideClickCallback = std::move(callback); }
+  // Called after the XKB layout (group) changed, besides the seat's layout event.
+  void setLayoutChangeListener(std::function<void()> listener) { m_layoutChangeListener = std::move(listener); }
   // Re-evaluates whether outside clicks need watching (surfaces added/removed, keyboard mode changed).
   void refreshOutsideClickWatch();
 
@@ -83,6 +85,12 @@ public:
   // Screen capture for ScreencopyGlobals: the output (or a logical region of it), composed from the windows.
   std::optional<ScreencopyImage>
   captureOutput(wl_output* output, std::optional<LogicalRect> region, bool cursor, std::string& error);
+
+  // Keeps override-redirect shell windows (overlays, panels, popups) above application windows, and lock surfaces
+  // above everything: an application or fullscreen window the WM raises later would otherwise cover them (on Wayland
+  // the overlay layer and the session lock guarantee this). Runs on every map/restack of a foreign top-level window.
+  void restackShellWindows();
+  void queueRestack();
 
   // Lock surfaces of the active X11SessionLock, in creation order.
   [[nodiscard]] std::vector<X11LayerSurface*> lockSurfaces() const;
@@ -138,6 +146,11 @@ private:
   std::uint32_t m_serial = 0;
   bool m_installed = false;
   std::function<void()> m_outsideClickCallback;
+  std::function<void()> m_layoutChangeListener;
+  bool onRootSubstructureEvent(const xcb_generic_event_t* event);
+  std::uint64_t m_rootStackHook = 0;
+  bool m_restackQueued = false;
+  std::shared_ptr<int> m_alive = std::make_shared<int>(0);
   std::unique_ptr<X11Toplevels> m_toplevels;
   std::unique_ptr<X11IdleNotifier> m_idleNotifier;
   std::unique_ptr<X11Clipboard> m_clipboard;

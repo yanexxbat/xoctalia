@@ -972,6 +972,30 @@ std::vector<std::string> X11Connection::keyboardLayoutNames() const {
   return names;
 }
 
+int X11Connection::currentKeyboardLayoutIndex() const {
+  if (m_xkbState == nullptr) {
+    return -1;
+  }
+  return static_cast<int>(xkb_state_serialize_layout(m_xkbState, XKB_STATE_LAYOUT_EFFECTIVE));
+}
+
+bool X11Connection::cycleKeyboardLayout() {
+  if (!m_ext.xkb || m_xkbKeymap == nullptr) {
+    return false;
+  }
+  const auto count = static_cast<int>(xkb_keymap_num_layouts(m_xkbKeymap));
+  if (count < 2) {
+    return false;
+  }
+  const int next = (std::max(0, currentKeyboardLayoutIndex()) + 1) % count;
+  // The server applies it and reports XkbStateNotify, which updates m_xkbState and the shell's layout widgets.
+  xcb_xkb_latch_lock_state(
+      m_xcb, XCB_XKB_ID_USE_CORE_KBD, 0, 0, 1, static_cast<std::uint8_t>(next), 0, 0, 0
+  );
+  flush();
+  return true;
+}
+
 std::string X11Connection::currentKeyboardLayoutName() const {
   if (m_xkbKeymap == nullptr || m_xkbState == nullptr) {
     return {};

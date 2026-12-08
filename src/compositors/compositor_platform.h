@@ -202,6 +202,8 @@ public:
   assignTaskbarWindows(const std::vector<TaskbarWindowCandidate>& windows, wl_output* outputFilter = nullptr) const;
 
   bool cycleKeyboardLayout() const;
+  // A keyboard layout backend from a foreign display backend (X11), used when no compositor backend exists.
+  void setForeignKeyboardLayoutBackend(std::unique_ptr<KeyboardLayoutBackend> backend);
   bool hasKeyboardLayoutBackend() const noexcept;
   std::optional<KeyboardLayoutState> keyboardLayoutState() const;
   std::string currentKeyboardLayoutName() const;

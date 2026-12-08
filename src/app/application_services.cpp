@@ -103,6 +103,7 @@
 #ifdef NOCTALIA_HAVE_X11
 #include "shell/wayland/foreign_toplevels.h"
 #include "shell/x11/x11_shell_backend.h"
+#include "shell/x11/x11_keyboard_layout_backend.h"
 #include "shell/x11/x11_workspace_backend.h"
 #endif
 
@@ -909,6 +910,7 @@ void Application::initStyleThemeAndWayland() {
     }
     kLog.info("display backend: X11 (wm \"{}\")", m_x11Backend->connection().windowManagerName());
     m_compositorPlatform.setForeignWorkspaceBackend(std::make_unique<X11WorkspaceBackend>(*m_x11Backend));
+    m_compositorPlatform.setForeignKeyboardLayoutBackend(std::make_unique<X11KeyboardLayoutBackend>(*m_x11Backend));
     m_x11Backend->attachToplevels(m_compositorPlatform.foreignToplevels().wlrToplevels());
     m_x11Backend->attachVirtualKeyboard(m_virtualKeyboardService);
 #else

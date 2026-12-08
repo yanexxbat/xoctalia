@@ -174,6 +174,9 @@ public:
   [[nodiscard]] std::uint32_t keyModifiers() const noexcept;
   [[nodiscard]] std::string currentKeyboardLayoutName() const;
   [[nodiscard]] std::vector<std::string> keyboardLayoutNames() const;
+  [[nodiscard]] int currentKeyboardLayoutIndex() const;
+  // Locks the next XKB group (layout), wrapping around. False with a single layout or without XKB.
+  bool cycleKeyboardLayout();
   // XKB state changes: the active layout (group) or the keymap changed, and/or the modifier mask changed.
   using KeyboardStateCallback = std::function<void(bool layoutChanged, bool modifiersChanged)>;
   void setKeyboardStateCallback(KeyboardStateCallback callback) { m_keyboardStateCallback = std::move(callback); }

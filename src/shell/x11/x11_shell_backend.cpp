@@ -3,6 +3,7 @@
 #include "shell/lockscreen/foreign_session_lock.h"
 #include "shell/x11/x11_session_lock.h"
 
+#include "core/deferred_call.h"
 #include "core/input/input_events.h"
 #include "core/log.h"
 #include "shell/wayland/capture_globals.h"
@@ -46,6 +47,9 @@ X11ShellBackend::~X11ShellBackend() {
   if (m_outsideClickListener != 0) {
     m_x11.removeGlobalButtonListener(m_outsideClickListener);
   }
+  if (m_rootStackHook != 0) {
+    m_x11.removeEventHook(m_rootStackHook);
+  }
   if (m_installed) {
     setForeignLayerSurfaceFactory({});
     setForeignPopupWindowFactory({});
@@ -74,12 +78,23 @@ bool X11ShellBackend::connect(std::string& error) {
       }
   );
   m_installed = true;
+  {
+    // SubstructureNotify on the root, for restackShellWindows(); X11Connection selects the other two.
+    const std::uint32_t rootMask =
+        XCB_EVENT_MASK_PROPERTY_CHANGE | XCB_EVENT_MASK_STRUCTURE_NOTIFY | XCB_EVENT_MASK_SUBSTRUCTURE_NOTIFY;
+    xcb_change_window_attributes(m_x11.xcb(), m_x11.root(), XCB_CW_EVENT_MASK, &rootMask);
+    m_rootStackHook =
+        m_x11.addEventHook([this](const xcb_generic_event_t* event) { return onRootSubstructureEvent(event); });
+  }
   m_x11.setKeyboardStateCallback([this](bool layoutChanged, bool modifiersChanged) {
     if (modifiersChanged) {
       m_wayland.dispatchForeignKeyboardModifiers(m_x11.keyModifiers());
     }
     if (layoutChanged) {
       m_wayland.dispatchForeignKeyboardLayoutChange();
+      if (m_layoutChangeListener) {
+        m_layoutChangeListener();
+      }
     }
   });
   m_x11.setMonitorsChangedCallback([this] {
@@ -341,6 +356,81 @@ std::optional<ScreencopyImage> X11ShellBackend::captureOutput(
   image.height = captured->height;
   image.rgba = std::move(captured->rgba);
   return image;
+}
+
+bool X11ShellBackend::onRootSubstructureEvent(const xcb_generic_event_t* event) {
+  const std::uint8_t type = event->response_type & 0x7F;
+  switch (type) {
+  case XCB_MAP_NOTIFY:
+  case XCB_CONFIGURE_NOTIFY:
+  case XCB_UNMAP_NOTIFY:
+  case XCB_DESTROY_NOTIFY:
+  case XCB_CREATE_NOTIFY:
+  case XCB_REPARENT_NOTIFY:
+  case XCB_GRAVITY_NOTIFY:
+  case XCB_CIRCULATE_NOTIFY:
+    break;
+  default:
+    return false;
+  }
+  // All of these carry (event or parent, window) at the same offsets.
+  const auto* notify = reinterpret_cast<const xcb_map_notify_event_t*>(event);
+  if (notify->event != m_x11.root() || notify->window == m_x11.root()) {
+    return false; // StructureNotify on a window itself: normal dispatch
+  }
+  if (type == XCB_MAP_NOTIFY || type == XCB_CONFIGURE_NOTIFY || type == XCB_CIRCULATE_NOTIFY) {
+    const bool ours = std::ranges::any_of(m_surfaces, [notify](X11ShellWindow* window) {
+      return window->x11Surface().window() == notify->window;
+    });
+    if (!ours) {
+      queueRestack();
+    }
+  }
+  return true; // selected only for this; the same events reach our own windows through StructureNotify
+}
+
+void X11ShellBackend::queueRestack() {
+  if (m_restackQueued) {
+    return;
+  }
+  m_restackQueued = true;
+  DeferredCall::callLater([this, alive = std::weak_ptr<int>(m_alive)] {
+    if (alive.expired()) {
+      return;
+    }
+    m_restackQueued = false;
+    restackShellWindows();
+  });
+}
+
+void X11ShellBackend::restackShellWindows() {
+  xcb_connection_t* conn = m_x11.xcb();
+  if (conn == nullptr) {
+    return;
+  }
+  const std::uint32_t above = XCB_STACK_MODE_ABOVE;
+  bool any = false;
+  auto raise = [&](X11ShellWindow* window) {
+    const X11Surface& surface = window->x11Surface();
+    if (surface.window() != XCB_WINDOW_NONE && surface.mapped()) {
+      xcb_configure_window(conn, surface.window(), XCB_CONFIG_WINDOW_STACK_MODE, &above);
+      any = true;
+    }
+  };
+  for (X11ShellWindow* window : m_surfaces) { // creation order: popups after their parents
+    const X11SurfaceRole role = window->x11Surface().config().role;
+    if (!window->isLockSurface() && (role == X11SurfaceRole::Overlay || role == X11SurfaceRole::Popup)) {
+      raise(window);
+    }
+  }
+  for (X11ShellWindow* window : m_surfaces) {
+    if (window->isLockSurface()) {
+      raise(window);
+    }
+  }
+  if (any) {
+    m_x11.flush();
+  }
 }
 
 std::vector<X11LayerSurface*> X11ShellBackend::lockSurfaces() const {

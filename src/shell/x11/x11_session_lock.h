@@ -14,7 +14,8 @@ class X11ShellBackend;
 
 // The session lock on X11. X11 cannot give the guarantees of ext-session-lock-v1, so this gets as close as an X client
 // can, the way X lockers (i3lock, xsecurelock) do:
-//  - one override-redirect window per monitor, raised again whenever another window maps or restacks;
+//  - one override-redirect window per monitor, raised again whenever another window maps or restacks
+//    (X11ShellBackend::restackShellWindows keeps lock surfaces topmost);
 //  - an active keyboard grab (owner_events off) and pointer grab on a lock window: no other client sees input, and
 //    other clients' passive grabs (WM shortcuts) cannot fire. `locked` is sent only once both grabs are held and every
 //    lock window is mapped; if another client holds a grab for 3 s, the lock fails (`finished`) instead of pretending;
@@ -41,8 +42,6 @@ private:
   void releaseInput();
   void raiseLockWindows();
   void queueRaise();
-  bool onEvent(const xcb_generic_event_t* event);
-  void setWatchRootStacking(bool watch);
   void fail(const char* reason);
   void startGuard();
   void sendGuard(char message);
@@ -52,12 +51,9 @@ private:
   Timer m_timer;
   std::chrono::steady_clock::time_point m_startedAt;
   xcb_window_t m_grabWindow = XCB_WINDOW_NONE;
-  std::uint64_t m_eventHook = 0;
   int m_guardFd = -1;
   bool m_locked = false;
   bool m_failed = false;
   bool m_unlocked = false;
-  bool m_raiseQueued = false;
-  bool m_watchingRoot = false;
   std::shared_ptr<int> m_alive = std::make_shared<int>(0);
 };

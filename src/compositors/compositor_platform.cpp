@@ -643,7 +643,9 @@ CompositorPlatform::CompositorPlatform(WaylandConnection& wayland)
     m_focusedOutputBackends.push_back(std::move(focusedOutputBackend));
   }
   m_outputPowerBackend = createOutputPowerBackend(*m_runtimeRegistry);
-  m_keyboardLayoutBackend = createKeyboardLayoutBackend(*m_runtimeRegistry);
+  if (auto keyboardBackend = createKeyboardLayoutBackend(*m_runtimeRegistry); keyboardBackend != nullptr) {
+    m_keyboardLayoutBackend = std::move(keyboardBackend); // else keep a foreign (X11) backend set earlier
+  }
 
   m_workspaces->setOutputNameResolver([this](wl_output* output) { return connectorNameForOutput(output); });
 
@@ -688,6 +690,15 @@ void CompositorPlatform::startKdeActiveWindow(SessionBus& bus) {
   m_kwinActiveWindow = std::make_unique<compositors::kde::KwinActiveWindow>(bus);
   m_kwinActiveWindow->setChangeCallback([this] { notifyToplevelsChanged(); });
   m_kwinActiveWindow->start();
+}
+
+void CompositorPlatform::setForeignKeyboardLayoutBackend(std::unique_ptr<KeyboardLayoutBackend> backend) {
+  if (m_keyboardLayoutBackend == nullptr) {
+    m_keyboardLayoutBackend = std::move(backend);
+    if (m_keyboardLayoutBackend != nullptr && m_keyboardLayoutChangeCallback) {
+      m_keyboardLayoutBackend->setChangeCallback(m_keyboardLayoutChangeCallback);
+    }
+  }
 }
 
 void CompositorPlatform::setForeignWorkspaceBackend(std::unique_ptr<WorkspaceBackend> backend) {

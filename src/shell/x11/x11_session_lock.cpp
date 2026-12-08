@@ -97,17 +97,12 @@ X11SessionLock::X11SessionLock(X11ShellBackend& backend, Events events)
   // From here on, no other shell window may take or drop a grab: a panel closing while the lock comes up would
   // otherwise release the lock's keyboard grab (grabs belong to the client, not the window).
   m_backend.connection().setInputGrabsReserved(true);
-  m_eventHook = m_backend.connection().addEventHook([this](const xcb_generic_event_t* event) { return onEvent(event); });
   startGuard();
   m_timer.startRepeating(kAcquireInterval, [this] { tick(); });
 }
 
 X11SessionLock::~X11SessionLock() {
   m_timer.stop();
-  if (m_eventHook != 0) {
-    m_backend.connection().removeEventHook(m_eventHook);
-  }
-  setWatchRootStacking(false);
   if (!m_unlocked) {
     // The shell is going away while locked. Our windows and grabs end with this process; the guard sees its stdin
     // close and locks the session itself.
@@ -150,7 +145,6 @@ void X11SessionLock::unlock() {
     ::close(m_guardFd);
     m_guardFd = -1;
   }
-  setWatchRootStacking(false);
   releaseInput();
   m_backend.restoreKeyboardGrab();
   kLog.info("session unlocked");
@@ -187,7 +181,6 @@ void X11SessionLock::tick() {
   if (!m_locked) {
     if (m_grabWindow != XCB_WINDOW_NONE && allMapped) {
       m_locked = true;
-      setWatchRootStacking(true);
       sendGuard(kGuardLocked);
       m_timer.startRepeating(kLockedInterval, [this] { tick(); });
       kLog.info("session locked ({} lock window{})", surfaces.size(), surfaces.size() == 1 ? "" : "s");
@@ -257,90 +250,9 @@ void X11SessionLock::releaseInput() {
   x11.setInputGrabsReserved(false);
 }
 
-void X11SessionLock::raiseLockWindows() {
-  xcb_connection_t* conn = m_backend.connection().xcb();
-  if (conn == nullptr) {
-    return;
-  }
-  const std::uint32_t above = XCB_STACK_MODE_ABOVE;
-  for (X11LayerSurface* surface : lockSurfaces()) {
-    if (const xcb_window_t window = surface->x11Surface().window(); window != XCB_WINDOW_NONE) {
-      xcb_configure_window(conn, window, XCB_CONFIG_WINDOW_STACK_MODE, &above);
-    }
-  }
-  m_backend.connection().flush();
-}
+void X11SessionLock::raiseLockWindows() { m_backend.restackShellWindows(); }
 
-void X11SessionLock::queueRaise() {
-  if (m_raiseQueued) {
-    return;
-  }
-  m_raiseQueued = true;
-  DeferredCall::callLater([this, alive = std::weak_ptr<int>(m_alive)] {
-    if (alive.expired()) {
-      return;
-    }
-    m_raiseQueued = false;
-    if (!m_unlocked) {
-      raiseLockWindows();
-    }
-  });
-}
-
-bool X11SessionLock::onEvent(const xcb_generic_event_t* event) {
-  if (!m_watchingRoot) {
-    return false;
-  }
-  const std::uint8_t type = event->response_type & 0x7F;
-  switch (type) {
-  case XCB_MAP_NOTIFY:
-  case XCB_CONFIGURE_NOTIFY:
-  case XCB_UNMAP_NOTIFY:
-  case XCB_DESTROY_NOTIFY:
-  case XCB_CREATE_NOTIFY:
-  case XCB_REPARENT_NOTIFY:
-  case XCB_GRAVITY_NOTIFY:
-  case XCB_CIRCULATE_NOTIFY:
-    break;
-  default:
-    return false;
-  }
-  // All of these carry (event or parent, window) at the same offsets.
-  const auto* notify = reinterpret_cast<const xcb_map_notify_event_t*>(event);
-  const xcb_window_t root = m_backend.connection().root();
-  if (notify->event != root || notify->window == root) {
-    return false; // StructureNotify on a window itself: normal dispatch
-  }
-  // A child of the root mapped, moved or restacked. Restack the lock above it, unless it is a lock window.
-  if (type == XCB_MAP_NOTIFY || type == XCB_CONFIGURE_NOTIFY || type == XCB_CIRCULATE_NOTIFY) {
-    const auto surfaces = lockSurfaces();
-    const bool ours = std::ranges::any_of(surfaces, [notify](X11LayerSurface* surface) {
-      return surface->x11Surface().window() == notify->window;
-    });
-    if (!ours) {
-      queueRaise();
-    }
-  }
-  return true; // SubstructureNotify is selected only for this; keep the duplicates away from normal dispatch
-}
-
-void X11SessionLock::setWatchRootStacking(bool watch) {
-  if (watch == m_watchingRoot) {
-    return;
-  }
-  X11Connection& x11 = m_backend.connection();
-  if (x11.xcb() == nullptr) {
-    return;
-  }
-  m_watchingRoot = watch;
-  // The connection selects PropertyChange and StructureNotify on the root (X11Connection::initExtensions).
-  std::uint32_t mask = XCB_EVENT_MASK_PROPERTY_CHANGE | XCB_EVENT_MASK_STRUCTURE_NOTIFY;
-  if (watch) {
-    mask |= XCB_EVENT_MASK_SUBSTRUCTURE_NOTIFY;
-  }
-  xcb_change_window_attributes(x11.xcb(), x11.root(), XCB_CW_EVENT_MASK, &mask);
-  x11.flush();
-}
+void X11SessionLock::queueRaise() { m_backend.queueRestack(); }
 
 void X11SessionLock::fail(const char* reason) {
   if (m_failed) {
