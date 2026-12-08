@@ -128,6 +128,7 @@ void Application::reloadPluginPanels() {
                 .heightContent = resolved.entry->panelHeightContent,
                 .maxHeight = resolved.entry->panelMaxHeight,
                 .dismissOnOutsideClick = resolved.entry->panelDismissOnOutsideClick,
+                .decoration = resolved.entry->panelDecoration,
                 .keyboardFocus = resolved.entry->panelKeyboardFocus,
                 .persistent = resolved.entry->panelPersistent,
                 .captureKeys = resolved.entry->panelCaptureKeys,

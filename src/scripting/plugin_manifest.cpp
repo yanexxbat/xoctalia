@@ -691,6 +691,14 @@ namespace scripting {
               return false;
             }
           }
+          if (entryTable["decoration"]) {
+            if (const auto* decoration = entryTable["decoration"].as_boolean()) {
+              entry.panelDecoration = decoration->get();
+            } else {
+              error = "panel entry '" + entry.id + "': decoration must be a bool";
+              return false;
+            }
+          }
           if (entryTable["keyboard_focus"]) {
             if (manifest.pluginApiVersion < kPanelKeyboardFocusPluginApiVersion) {
               error = "panel entry '"

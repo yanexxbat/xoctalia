@@ -41,6 +41,7 @@ struct PluginPanelOptions {
   bool heightContent = false;
   double maxHeight = 0.0;
   bool dismissOnOutsideClick = true;
+  bool decoration = true;
   // One of scripting::kPanelKeyboardFocusModes.
   std::string keyboardFocus = "on_demand";
   bool persistent = false;
@@ -77,6 +78,7 @@ public:
   bool fillsWidth() const noexcept override { return m_widthFill; }
   bool fillsHeight() const noexcept override { return m_heightFill; }
   bool dismissOnOutsideClick() const override { return m_dismissOnOutsideClick; }
+  bool hasDecoration() const override { return m_decoration; }
   LayerShellKeyboard keyboardMode() const override { return m_keyboardMode; }
   LayerShellLayer layer() const override { return m_layer; }
   std::string_view panelLayerToken() const override { return m_shellConfig.layer; }
@@ -159,6 +161,7 @@ private:
   bool m_heightContent = false;
   float m_maxContentHeight = 0.0F;
   bool m_dismissOnOutsideClick = true;
+  bool m_decoration = true;
   LayerShellKeyboard m_keyboardMode = LayerShellKeyboard::OnDemand;
   LayerShellLayer m_layer = LayerShellLayer::Top;
   bool m_persistent = false;

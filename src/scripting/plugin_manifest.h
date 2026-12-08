@@ -141,6 +141,7 @@ namespace scripting {
     std::string panelLayerDefault = "follow";
     // false: keep open on outside click (auth prompts)
     bool panelDismissOnOutsideClick = true;
+    bool panelDecoration = true; // xoctalia: false draws no panel background, padding or shadow
     // Keyboard focus policy: "on_demand" (focus on click), "exclusive" (focus on
     // open), or "none" (never focus, so the panel can drive the app the user is
     // actually typing into). "none" requires panelDismissOnOutsideClick = false.

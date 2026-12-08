@@ -694,6 +694,38 @@ int main() {
   TEST_CHECK(dismissPanel.has_value());
   TEST_CHECK(dismissPanel->entries.size() == 1);
   TEST_CHECK(!dismissPanel->entries.front().panelDismissOnOutsideClick);
+  TEST_CHECK(dismissPanel->entries.front().panelDecoration); // default: decorated
+
+  const auto bareProbePath = root / "bare-panel/plugin.toml";
+  TEST_CHECK(writeManifest(
+      bareProbePath,
+      "id = \"me/bare-panel\"\n"
+      "name = \"Bare Panel\"\n"
+      "plugin_api = 8\n"
+      "[[panel]]\n"
+      "id = \"panel\"\n"
+      "entry = \"panel.luau\"\n"
+      "decoration = false\n"
+  ));
+  error.clear();
+  const auto barePanel = scripting::parsePluginManifest(bareProbePath, &error);
+  TEST_CHECK(barePanel.has_value());
+  TEST_CHECK(!barePanel->entries.front().panelDecoration);
+
+  const auto badDecorationPath = root / "bad-decoration/plugin.toml";
+  TEST_CHECK(writeManifest(
+      badDecorationPath,
+      "id = \"me/bad-decoration\"\n"
+      "name = \"Bad Decoration\"\n"
+      "plugin_api = 8\n"
+      "[[panel]]\n"
+      "id = \"panel\"\n"
+      "entry = \"panel.luau\"\n"
+      "decoration = \"no\"\n"
+  ));
+  error.clear();
+  TEST_CHECK(!scripting::parsePluginManifest(badDecorationPath, &error).has_value());
+  TEST_CHECK(error == "panel entry 'panel': decoration must be a bool");
 
   const auto oldApiKeyboardPath = root / "old-api-keyboard/plugin.toml";
   TEST_CHECK(writeManifest(
