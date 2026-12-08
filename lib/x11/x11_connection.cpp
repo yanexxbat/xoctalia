@@ -1278,7 +1278,9 @@ std::size_t X11Connection::maxPropertyBytes() const {
 }
 
 void X11Connection::watchForeignWindow(xcb_window_t window) {
-  if (m_xcb == nullptr || window == XCB_WINDOW_NONE) {
+  // Our own managed windows (settings) are in _NET_CLIENT_LIST too. The event mask is per client, so selecting here
+  // would replace the window's own mask and cut it off from keys, focus and expose events.
+  if (m_xcb == nullptr || window == XCB_WINDOW_NONE || sinkFor(window) != nullptr) {
     return;
   }
   const std::uint32_t mask = XCB_EVENT_MASK_PROPERTY_CHANGE | XCB_EVENT_MASK_STRUCTURE_NOTIFY;
@@ -1286,7 +1288,7 @@ void X11Connection::watchForeignWindow(xcb_window_t window) {
 }
 
 void X11Connection::unwatchForeignWindow(xcb_window_t window) {
-  if (m_xcb == nullptr || window == XCB_WINDOW_NONE) {
+  if (m_xcb == nullptr || window == XCB_WINDOW_NONE || sinkFor(window) != nullptr) {
     return;
   }
   const std::uint32_t mask = XCB_EVENT_MASK_NO_EVENT;
