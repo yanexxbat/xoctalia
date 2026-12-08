@@ -104,6 +104,8 @@ public:
   void setKeyboardEventCallback(KeyboardCallback callback) { m_keyboardCallback = std::move(callback); }
   void setFocusCallback(FocusCallback callback) { m_focusCallback = std::move(callback); }
   void setClosedCallback(ClosedCallback callback) { m_closedCallback = std::move(callback); }
+  // Like a Wayland frame callback: runs one refresh interval after a rendered frame.
+  void setFrameDoneCallback(std::function<void()> callback) { m_frameDoneCallback = std::move(callback); }
 
   void setRenderContext(RenderContext* context);
   void setSceneRoot(Node* root);
@@ -246,6 +248,8 @@ private:
   KeyboardCallback m_keyboardCallback;
   FocusCallback m_focusCallback;
   ClosedCallback m_closedCallback;
+  std::function<void()> m_frameDoneCallback;
+  bool m_frameDonePending = false;
 
   // Frame scheduling
   bool m_updateRequested = false;

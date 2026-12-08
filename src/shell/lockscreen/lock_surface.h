@@ -46,6 +46,8 @@ struct PointerEvent;
 struct SessionPanelActionConfig;
 
 class LockscreenWidgetsHost;
+class ForeignSessionLock;
+class ShellLayerSurface;
 
 class LockSurface : public Surface {
 public:
@@ -55,6 +57,23 @@ public:
   using Surface::initialize;
   bool initialize() override { return false; }
   bool initialize(ext_session_lock_v1* lock, wl_output* output, std::int32_t scale);
+  // A lock surface from a foreign display backend (X11): drawn through a ShellLayerSurface the lock creates.
+  bool initializeForeign(ForeignSessionLock& lock, wl_output* output);
+
+  // The Surface frame API, shadowed so that a foreign lock surface draws through its ShellLayerSurface. Callers hold
+  // LockSurface, never Surface, so these are the versions they reach; on Wayland they forward to Surface.
+  void requestUpdate();
+  void requestUpdateOnly();
+  void requestLayout();
+  void requestRedraw();
+  void requestFrameTick();
+  void renderNow();
+  void discardPendingFrameCallback();
+  void setFrameTickCallback(FrameTickCallback callback);
+  [[nodiscard]] RenderTarget& renderTarget() noexcept;
+  [[nodiscard]] std::uint32_t width() const noexcept;
+  [[nodiscard]] std::uint32_t height() const noexcept;
+  [[nodiscard]] wl_surface* wlSurface() const noexcept;
   void setLockedState(bool locked);
   void setPromptState(std::string user, std::string password, std::string status, bool error, bool authenticating);
   void setKeyboardIndicators(bool capsLock, bool hasMultipleLayouts, bool layoutSwitchable, std::string layoutLabel);
@@ -153,6 +172,11 @@ private:
   bool passwordFieldContainsPoint(float sceneX, float sceneY) const;
   void focusPasswordField();
 
+  void onForeignFrameDone();
+  void markSleepFrameShown();
+
+  std::unique_ptr<ShellLayerSurface> m_foreign;
+  FrameTickCallback m_frameTickCallback;
   ext_session_lock_surface_v1* m_lockSurface = nullptr;
   wl_output* m_output = nullptr;
   bool m_receivedConfigure = false;

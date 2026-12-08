@@ -96,6 +96,9 @@ public:
   virtual void requestFrameTick() = 0;
   virtual void renderNow() = 0;
   virtual void discardPendingFrameCallback() = 0;
+  // Runs after each presented frame, like a wl_surface frame callback. Only foreign backends call it; the lock screen
+  // uses it there to pace its transitions and to know when a lock frame is on screen.
+  virtual void setFrameDoneCallback(std::function<void()> /*callback*/) {}
 
   // Identity of the surface for input routing and output bookkeeping. On X11 it is an opaque key, never a Wayland
   // object (see ForeignDisplaySource).

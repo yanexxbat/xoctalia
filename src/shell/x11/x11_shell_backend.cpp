@@ -1,5 +1,8 @@
 #include "shell/x11/x11_shell_backend.h"
 
+#include "shell/lockscreen/foreign_session_lock.h"
+#include "shell/x11/x11_session_lock.h"
+
 #include "core/input/input_events.h"
 #include "core/log.h"
 #include "shell/wayland/output_power_globals.h"
@@ -43,6 +46,7 @@ X11ShellBackend::~X11ShellBackend() {
   if (m_installed) {
     setForeignLayerSurfaceFactory({});
     setForeignPopupWindowFactory({});
+    setForeignSessionLockFactory({});
     m_wayland.setForeignDisplaySource(nullptr);
   }
 }
@@ -54,6 +58,9 @@ bool X11ShellBackend::connect(std::string& error) {
   m_wayland.setForeignDisplaySource(this);
   setForeignLayerSurfaceFactory([this](LayerSurfaceConfig config) { return createLayerSurface(std::move(config)); });
   setForeignPopupWindowFactory([this] { return createPopupWindow(); });
+  setForeignSessionLockFactory([this](ForeignSessionLock::Events events) -> std::unique_ptr<ForeignSessionLock> {
+    return std::make_unique<X11SessionLock>(*this, std::move(events));
+  });
   m_idleNotifier = std::make_unique<X11IdleNotifier>(m_x11);
   m_wayland.extension<ShellGlobals>().setForeignIdleNotifier(m_idleNotifier.get());
   m_wayland.extension<ShellGlobals>().setForeignGammaControl(this);
@@ -267,12 +274,7 @@ void X11ShellBackend::unregisterSurface(X11ShellWindow& surface) {
   refreshOutsideClickWatch();
   if (hadGrab) {
     // The popup's keyboard grab was this client's only grab; give it back to the topmost Exclusive surface.
-    for (auto it = m_surfaces.rbegin(); it != m_surfaces.rend(); ++it) {
-      if ((*it)->x11Surface().config().keyboard == X11Keyboard::Exclusive && (*it)->x11Surface().mapped()) {
-        (*it)->x11Surface().reacquireKeyboardGrab();
-        break;
-      }
-    }
+    restoreKeyboardGrab();
   }
   wl_surface* identity = surface.wlSurface();
   m_wayland.unregisterSurface(identity);
@@ -282,6 +284,27 @@ void X11ShellBackend::unregisterSurface(X11ShellWindow& surface) {
   if (m_keyboardSurface == identity) {
     m_keyboardSurface = nullptr;
   }
+}
+
+void X11ShellBackend::restoreKeyboardGrab() {
+  for (auto it = m_surfaces.rbegin(); it != m_surfaces.rend(); ++it) {
+    if ((*it)->x11Surface().config().keyboard == X11Keyboard::Exclusive && (*it)->x11Surface().mapped()) {
+      (*it)->x11Surface().reacquireKeyboardGrab();
+      break;
+    }
+  }
+}
+
+std::vector<X11LayerSurface*> X11ShellBackend::lockSurfaces() const {
+  std::vector<X11LayerSurface*> result;
+  for (X11ShellWindow* window : m_surfaces) {
+    if (window->isLockSurface()) {
+      if (auto* layer = dynamic_cast<X11LayerSurface*>(window); layer != nullptr) {
+        result.push_back(layer);
+      }
+    }
+  }
+  return result;
 }
 
 void X11ShellBackend::attachSurfaceToOutput(X11ShellWindow& surface, wl_output* output) {

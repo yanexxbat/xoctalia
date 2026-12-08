@@ -15,6 +15,7 @@
 #include "render/render_context.h"
 #include "shell/desktop/desktop_widget_layout.h"
 #include "shell/keyboard_layout_label.h"
+#include "shell/lockscreen/foreign_session_lock.h"
 #include "shell/lockscreen/lock_surface.h"
 #include "shell/lockscreen/lockscreen_session_actions.h"
 #include "shell/session/session_action_runner.h"
@@ -109,8 +110,28 @@ LockScreen::LockScreen() = default;
 LockScreen::~LockScreen() {
   m_aliveGuard.reset();
   invalidatePendingAuthentication();
+  // Shutting down while locked: drop the foreign lock without unlocking, so the backend keeps the session locked
+  // (on X11 the lock guard takes over). Done before the lock surfaces go away, to keep the gap short.
+  if (m_foreignLock != nullptr && isActive()) {
+    kLog.warn("shell exits while the session is locked; leaving the session locked");
+    m_foreignLock.reset();
+  }
   clearInstances();
   resetLockState();
+}
+
+void LockScreen::endForeignLock() {
+  if (m_foreignLock == nullptr) {
+    return;
+  }
+  m_foreignLock->unlock();
+  m_foreignLock.reset();
+}
+
+void LockScreen::flushDisplay() {
+  if (m_wayland != nullptr && m_wayland->display() != nullptr) {
+    wl_display_flush(m_wayland->display());
+  }
 }
 
 bool LockScreen::initialize(
@@ -185,7 +206,9 @@ bool LockScreen::lock() {
   m_lockedAtMillis = bootTimeMillis();
   m_graceAllowed = true;
   kLog.debug("lock requested, grace starts at {}", m_lockedAtMillis);
-  if (m_wayland->extension<ShellGlobals>().sessionLockManager() == nullptr) {
+  const bool useForeignLock =
+      m_wayland->extension<ShellGlobals>().sessionLockManager() == nullptr && foreignSessionLockAvailable();
+  if (m_wayland->extension<ShellGlobals>().sessionLockManager() == nullptr && !useForeignLock) {
     invalidateDesktopCaptures();
     kLog.warn("session lock protocol unavailable");
     notifyLockAborted();
@@ -228,14 +251,27 @@ bool LockScreen::lock() {
   }
   chooseTransition();
 
-  m_lock = ext_session_lock_manager_v1_lock(m_wayland->extension<ShellGlobals>().sessionLockManager());
-  if (m_lock == nullptr) {
+  if (useForeignLock) {
+    m_foreignLock = createForeignSessionLock({
+        .locked = [this] { handleLocked(this, nullptr); },
+        .finished = [this] { handleFinished(this, nullptr); },
+    });
+    if (m_foreignLock == nullptr) {
+      kLog.warn("failed to start the session lock");
+      resetLockState();
+      notifyLockAborted();
+      return false;
+    }
+  } else {
+    m_lock = ext_session_lock_manager_v1_lock(m_wayland->extension<ShellGlobals>().sessionLockManager());
+  }
+  if (!useForeignLock && m_lock == nullptr) {
     kLog.warn("failed to create session lock object");
     resetLockState();
     notifyLockAborted();
     return false;
   }
-  if (ext_session_lock_v1_add_listener(m_lock, &kSessionLockListener, this) != 0) {
+  if (!useForeignLock && ext_session_lock_v1_add_listener(m_lock, &kSessionLockListener, this) != 0) {
     ext_session_lock_v1_destroy(m_lock);
     m_lock = nullptr;
     kLog.warn("failed to register session lock listener");
@@ -257,7 +293,7 @@ bool LockScreen::lock() {
     notifyLockAborted();
     return false;
   }
-  wl_display_flush(m_wayland->display());
+  flushDisplay();
   kLog.info("session lock requested");
   return true;
 }
@@ -305,7 +341,7 @@ void LockScreen::unlock() {
 }
 
 void LockScreen::finishUnlock() {
-  if (!isActive() && m_lock == nullptr) {
+  if (!isActive() && !hasLockObject()) {
     return;
   }
 
@@ -324,6 +360,10 @@ void LockScreen::finishUnlock() {
       kLog.info("session lock request cancelled");
     }
     m_lock = nullptr;
+  }
+  if (m_foreignLock != nullptr) {
+    kLog.info("{}", m_locked ? "session unlock requested" : "session lock request cancelled");
+    endForeignLock();
   }
 
   m_lockPending = false;
@@ -344,7 +384,7 @@ void LockScreen::finishUnlock() {
 
   clearInstances();
   m_pointerSurface = nullptr;
-  wl_display_flush(m_wayland->display());
+  flushDisplay();
 }
 
 void LockScreen::onFontChanged() { requestLayout(); }
@@ -875,7 +915,7 @@ void LockScreen::handleLocked(void* data, ext_session_lock_v1* /*lock*/) {
   auto* self = static_cast<LockScreen*>(data);
   // Ignore locked events after unlock()/handleFinished() tore down the lock object.
   // A late event would re-engage the locked state with no matching unlock hook.
-  if (self->m_lock == nullptr || !self->m_lockPending) {
+  if (!self->hasLockObject() || !self->m_lockPending) {
     return;
   }
   self->m_lockPending = false;
@@ -922,6 +962,7 @@ void LockScreen::handleFinished(void* data, ext_session_lock_v1* /*lock*/) {
     }
     self->m_lock = nullptr;
   }
+  self->endForeignLock();
   self->m_lockPending = false;
   self->m_locked = false;
   self->m_lockStarting = false;
@@ -1332,7 +1373,9 @@ void LockScreen::createInstance(const WaylandOutput& output) {
 
   surface->setBlackout(!isInteractiveOutput(output));
 
-  if (!surface->initialize(m_lock, output.output, output.scale)) {
+  const bool initialized = m_foreignLock != nullptr ? surface->initializeForeign(*m_foreignLock, output.output)
+                                                    : surface->initialize(m_lock, output.output, output.scale);
+  if (!initialized) {
     kLog.warn("failed to create lock surface for output {}", output.name);
     return;
   }
@@ -1367,6 +1410,7 @@ void LockScreen::resetLockState() {
   m_activeTransition.reset();
   invalidateDesktopCaptures();
   resetGracePeriod();
+  endForeignLock();
   if (m_lock == nullptr) {
     m_lockPending = false;
     m_locked = false;

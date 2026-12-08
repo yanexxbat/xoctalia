@@ -79,6 +79,11 @@ public:
   // The topmost Background-layer surface (wallpaper) on a monitor, if any.
   [[nodiscard]] X11LayerSurface* backgroundSurfaceFor(std::uint32_t monitorId) const;
 
+  // Lock surfaces of the active X11SessionLock, in creation order.
+  [[nodiscard]] std::vector<X11LayerSurface*> lockSurfaces() const;
+  // Gives the keyboard grab back to the topmost mapped Exclusive surface (after a popup or the lock released it).
+  void restoreKeyboardGrab();
+
   // Called by X11LayerSurface and X11PopupSurface.
   void registerSurface(X11ShellWindow& surface);
   void unregisterSurface(X11ShellWindow& surface);

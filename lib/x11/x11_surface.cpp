@@ -610,7 +610,7 @@ bool X11Surface::setRole(X11SurfaceRole role) {
 }
 
 void X11Surface::grabKeyboard() {
-  if (m_window == XCB_WINDOW_NONE || m_keyboardGrabbed) {
+  if (m_window == XCB_WINDOW_NONE || m_keyboardGrabbed || m_connection.inputGrabsReserved()) {
     return;
   }
   xcb_connection_t* conn = m_connection.xcb();
@@ -644,7 +644,7 @@ void X11Surface::releaseKeyboard() {
     return;
   }
   m_keyboardGrabbed = false;
-  if (m_connection.xcb() != nullptr) {
+  if (m_connection.xcb() != nullptr && !m_connection.inputGrabsReserved()) {
     xcb_ungrab_keyboard(m_connection.xcb(), XCB_CURRENT_TIME);
     m_connection.flush();
   }
@@ -829,7 +829,15 @@ void X11Surface::armFrameTimer() {
   if (!m_running) {
     return;
   }
-  m_frameTimer.start(frameInterval(), [this] { processWork(true); });
+  m_frameTimer.start(frameInterval(), [this] {
+    if (m_frameDonePending) {
+      m_frameDonePending = false;
+      if (m_frameDoneCallback) {
+        m_frameDoneCallback(); // must not destroy this surface synchronously
+      }
+    }
+    processWork(true);
+  });
 }
 
 void X11Surface::processWork(bool fromFrameTimer) {
@@ -965,6 +973,7 @@ bool X11Surface::render() {
   const auto start = std::chrono::steady_clock::now();
   m_renderContext->renderScene(m_renderTarget, m_sceneRoot, m_overlayNode);
   ++m_renderCount;
+  m_frameDonePending = true;
   if (const float ms = elapsedMs(start); ms >= 8.0F) {
     kLog.debug("{}: render took {:.1F}ms ({}x{} px)", m_config.name, ms, m_geometry.width, m_geometry.height);
   }

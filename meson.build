@@ -646,6 +646,7 @@ _noctalia_sources = files(
   'src/shell/switcher/window_switcher_tile.cpp',
   'src/shell/profile/avatar_path.cpp',
   'src/shell/greeter/greeter_appearance_sync.cpp',
+  'src/shell/lockscreen/foreign_session_lock.cpp',
   'src/shell/lockscreen/lock_screen.cpp',
   'src/shell/lockscreen/lockscreen_session_actions.cpp',
   'src/shell/lockscreen/lock_surface.cpp',
@@ -1090,10 +1091,12 @@ if noctalia_ui_x11_found
     'src/shell/x11/x11_idle_notifier.cpp',
     'src/shell/x11/x11_clipboard.cpp',
     'src/shell/x11/x11_workspace_backend.cpp',
+    'src/shell/x11/x11_session_lock.cpp',
   )
   _noctalia_dependencies += noctalia_ui_x11_dep
   _noctalia_test_dependencies += noctalia_ui_x11_dep
   _noctalia_cpp_args += '-DNOCTALIA_HAVE_X11=1'
+  _noctalia_cpp_args += '-DNOCTALIA_X11_LOCK_GUARD="' + (get_option('prefix') / get_option('libexecdir') / 'noctalia' / 'noctalia-x11-lock-guard') + '"'
 endif
 
 # Production sources and generated protocols compile once. The shell links both
@@ -1158,6 +1161,23 @@ executable('noctalia-pam-helper',
   install: true,
   install_dir: get_option('libexecdir') / 'noctalia',
 )
+
+# Keeps an X11 session locked if the shell dies while locked (X11 has no session-lock protocol). Started by the shell
+# for each lock; see src/shell/x11/x11_session_lock.h. Plain Xlib, XCB RandR and xkbcommon.
+if noctalia_ui_x11_found
+  executable('noctalia-x11-lock-guard',
+    sources: files('src/auth/x11_lock_guard_main.cpp'),
+    dependencies: [dependency('x11'), dependency('x11-xcb'), dependency('xcb'), dependency('xcb-randr'),
+                   dependency('xkbcommon')],
+    include_directories: include_directories('src'),
+    cpp_args: [
+      '-Wall', '-Wextra', '-Wno-missing-field-initializers', '-Wshadow',
+      '-DNOCTALIA_PAM_HELPER="' + (get_option('prefix') / get_option('libexecdir') / 'noctalia' / 'noctalia-pam-helper') + '"',
+    ],
+    install: true,
+    install_dir: get_option('libexecdir') / 'noctalia',
+  )
+endif
 
 # ── X11 backend test tool (Phase 2 of the X11 port; not installed) ───────────
 if noctalia_ui_x11_found

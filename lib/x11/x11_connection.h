@@ -103,6 +103,11 @@ public:
   // Window manager and compositor discovery.
   [[nodiscard]] std::string windowManagerName();
   [[nodiscard]] bool compositingManagerRunning() const noexcept { return m_compositorRunning; }
+
+  // While a session lock holds the keyboard and pointer grabs, other windows of this client must neither take
+  // nor release them (grabs belong to the client, so any ungrab would end the lock's grab).
+  void setInputGrabsReserved(bool reserved) noexcept { m_inputGrabsReserved = reserved; }
+  [[nodiscard]] bool inputGrabsReserved() const noexcept { return m_inputGrabsReserved; }
   void setCompositorChangeCallback(ChangeCallback callback) { m_compositorChangeCallback = std::move(callback); }
 
   // Monitors (RandR 1.5). Updated on RandR notifications; the callback runs after the list changed.
@@ -278,6 +283,7 @@ private:
   float m_uiScale = 1.0F;
 
   bool m_compositorRunning = false;
+  bool m_inputGrabsReserved = false;
   xcb_atom_t m_compositorSelection = XCB_ATOM_NONE;
   ChangeCallback m_compositorChangeCallback;
 

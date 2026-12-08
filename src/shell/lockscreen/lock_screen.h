@@ -25,6 +25,7 @@ class ConfigService;
 
 class CompositorPlatform;
 class FingerprintAuthenticator;
+class ForeignSessionLock;
 class HttpClient;
 class LockSurface;
 class MprisService;
@@ -114,6 +115,9 @@ private:
     std::unique_ptr<LockSurface> surface;
   };
 
+  [[nodiscard]] bool hasLockObject() const noexcept { return m_lock != nullptr || m_foreignLock != nullptr; }
+  void endForeignLock();
+  void flushDisplay();
   void syncInstances();
   [[nodiscard]] bool captureDesktopSnapshots();
   void invalidateDesktopCaptures();
@@ -167,6 +171,8 @@ private:
   SystemBus* m_systemBus = nullptr;
   CompositorPlatform* m_compositorPlatform = nullptr;
   ext_session_lock_v1* m_lock = nullptr;
+  // On X11 (no ext-session-lock-v1): the backend's lock. Exactly one of m_lock / m_foreignLock exists while locking.
+  std::unique_ptr<ForeignSessionLock> m_foreignLock;
   std::vector<Instance> m_instances;
   std::unordered_map<wl_output*, ScreencopyImage> m_desktopCaptures;
   PamAuthenticator m_authenticator;

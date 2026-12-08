@@ -14,6 +14,7 @@ public:
   // Panels (keyboard-interactive layer surfaces) and grabbing popups need to learn about clicks outside them.
   [[nodiscard]] virtual bool watchesOutsideClicks() const noexcept = 0;
   [[nodiscard]] virtual bool isGrabbingPopup() const noexcept { return false; }
+  [[nodiscard]] virtual bool isLockSurface() const noexcept { return false; }
   // Grabbing popups: a click landed outside every popup (xdg_popup.popup_done on Wayland).
   virtual void dismissFromOutside() {}
 };

@@ -1,7 +1,7 @@
 # Noctalia X11 port: Phase 3 (the shell on X11)
 
-Status (2026-12-07): **the shell runs on X11 and covers most of what it does on Wayland.** Not available on X11:
-the lock screen and screen capture (section 6). Commits: `24e641c`..`c7fb9f7` on branch `x11-port`.
+Status (2026-12-08): **the shell runs on X11 and covers most of what it does on Wayland, including the lock
+screen.** Not available on X11: screen capture (section 6). Commits: `24e641c`..`c7fb9f7` on branch `x11-port`.
 
 ## 1. What runs on X11
 
@@ -24,6 +24,7 @@ the lock screen and screen capture (section 6). Commits: `24e641c`..`c7fb9f7` on
 | Auto-paste after picking a clipboard/launcher entry | built, not tested live | XTEST Ctrl+V / Ctrl+Shift+V / Shift+Insert |
 | Keyboard layout name, layout/modifier change events, lock keys | ✅ / events not tested live | XKB |
 | Cursor shapes, hidden cursor | ✅ / hidden cursor not tested live | xcb-cursor |
+| Lock screen | ✅ | the regular lock screen UI on one override-redirect window per monitor; keyboard + pointer grabs; `noctalia-x11-lock-guard` keeps the session locked if the shell dies (section 2a) |
 
 ## 2. Architecture
 
@@ -46,6 +47,35 @@ seams that each name the one thing a non-Wayland backend supplies.
 Backend selection: `NOCTALIA_BACKEND=x11|wayland` forces one. Otherwise X11 is used when `XDG_SESSION_TYPE=x11`,
 or when `WAYLAND_DISPLAY` is unset and `DISPLAY` is set. IPC, lock and dmenu socket names derive from the session:
 `WAYLAND_DISPLAY`, else `x11-<n>` from `DISPLAY`.
+
+### 2a. Lock screen (D17)
+
+X11 has no ext-session-lock-v1, so `LockScreen` uses a `ForeignSessionLock` (src/shell/lockscreen/foreign_session_lock.h)
+when no lock manager exists. `X11SessionLock` (src/shell/x11) implements it like X lockers do:
+
+- `LockSurface` keeps all its UI; on X11 it draws through an `X11LayerSurface` (Overlay, all edges anchored) that the
+  lock creates. The Surface frame API it uses is shadowed in `LockSurface` and forwarded there. A new
+  `setFrameDoneCallback` (X11Surface, ShellLayerSurface) stands in for wl_surface frame callbacks, which pace the lock
+  transitions and the "lock frame is on screen" check before sleep.
+- `locked` is sent once every lock window is mapped and an active keyboard grab (owner_events off) plus a pointer grab
+  are held. If another client holds a grab for 3 s, the lock fails (`finished`) instead of pretending.
+- While locked, no other shell window may take or release a grab (`X11Connection::setInputGrabsReserved`): grabs belong
+  to the client, so a closing panel would otherwise end the lock's grab.
+- SubstructureNotify on the root while locked: any other window that maps or restacks makes the lock raise itself.
+- **Lock guard.** For each lock the shell starts `noctalia-x11-lock-guard` (libexec, detached: double fork + setsid) with
+  a socket as stdin: `L` locked, `U` unlocked. If the socket closes without `U` (shell crashed, was killed, or exited
+  while locked), the guard maps a black fullscreen window, grabs input (retrying until it gets it), and unlocks only
+  after `noctalia-pam-helper` accepts the password. Plain Xlib + XCB RandR + xkbcommon, no configuration.
+  Without the guard binary the shell logs a warning and locks anyway (then a crash unlocks).
+
+Remaining X11 limits: VT switching (Ctrl+Alt+Fn) and Ctrl+Alt+Backspace are X server settings (`DontVTSwitch`,
+`DontZap` in xorg.conf). No desktop snapshot for the blurred-desktop background or transitions (no screen capture).
+
+Tested live on vxwm + picom: lock in 120 ms on both monitors, typing reaches the password field, the right password
+unlocks (windows gone, grabs released, guard exits); `kill -9` of the shell while locked: the guard covers both
+monitors and grabs input at once, a wrong password shows "Wrong password.", the right one ends the guard. Tests used a
+stand-in for noctalia-pam-helper (`NOCTALIA_PAM_HELPER_PATH`) that accepts one fixed password, so the account's
+pam_faillock counter was never touched. `NOCTALIA_X11_LOCK_GUARD_PATH` overrides the guard location.
 
 ### Layers on X11
 
@@ -121,7 +151,7 @@ About 20 MB of RSS is Mesa's EGL driver, which glvnd loads next to NVIDIA's (PHA
 
 | Area | Why | What to use instead / how it could be done |
 | --- | --- | --- |
-| **Lock screen** | `ext-session-lock-v1` guarantees that the session stays locked if the locker dies, and that nothing can draw above it. X11 has nothing comparable: a crashed locker unlocks the session, grabs fail while another client holds one, and any override-redirect window can cover the lock. A locker inside the shell process would make every shell crash an unlock. Locking on X11 fails safely ("session lock protocol unavailable"); it does not pretend to lock. | An X11 locker (the test machine has vxwm-lock), started by the idle action `command` or by the session menu's configurable commands. A proper port would be a separate small locker process using the existing `noctalia-pam-helper`. |
+| **Lock screen** | Now ported (section 2a). The limits that remain are X11's own: a VT switch or killing the X server ends any X locker. | `DontVTSwitch` / `DontZap` in xorg.conf |
 | **Screenshots, color picker, annotation, overview capture** | On the test machine (picom, NVIDIA), reading the root window returns stale content for GL-rendered windows (`maim` showed a 12-minute-old frame); reading one window at a time works. A correct capture would have to assemble every window in stacking order (Composite pixmaps, shapes, ARGB). These overlays still use the Wayland LayerSurface. | `maim`/`scrot`/`flameshot` where they work; a per-window Composite capture as its own project. |
 | PRIMARY selection | not implemented (CLIPBOARD only) | the same code with the PRIMARY atom |
 | Keyboard layout cycling (`cycleKeyboardLayout`) | needs a compositor IPC backend; X11 would use XkbLockGroup | `setxkbmap` / WM key bindings |

@@ -50,6 +50,9 @@ public:
   void requestFrameTick() override { m_surface.requestFrameTick(); }
   void renderNow() override { m_surface.renderNow(); }
   void discardPendingFrameCallback() override {}
+  void setFrameDoneCallback(std::function<void()> callback) override {
+    m_surface.setFrameDoneCallback(std::move(callback));
+  }
 
   [[nodiscard]] wl_surface* wlSurface() const noexcept override;
   // An opaque identity here: popups parented to this surface name it through LayerSurfacePopupAttach. Shell code
@@ -87,6 +90,9 @@ public:
   [[nodiscard]] const X11Surface& x11Surface() const noexcept { return m_surface; }
   [[nodiscard]] wl_output* output() const noexcept { return m_output; }
   [[nodiscard]] LayerShellLayer layer() const noexcept { return m_config.layer; }
+  // Lock surfaces (X11SessionLock) stay above everything and own the input grabs while the session is locked.
+  void markAsLockSurface() noexcept { m_lockSurface = true; }
+  [[nodiscard]] bool isLockSurface() const noexcept override { return m_lockSurface; }
 
 private:
   static X11SurfaceConfig toX11Config(const LayerSurfaceConfig& config);
@@ -97,6 +103,7 @@ private:
   wl_output* m_output = nullptr;
   ConfigureCallback m_configureCallback;
   std::function<void()> m_closedCallback;
+  bool m_lockSurface = false;
   // Address used as this surface's wl_surface identity (see ForeignDisplaySource); never dereferenced.
   alignas(std::max_align_t) std::byte m_identity{};
   alignas(std::max_align_t) std::byte m_layerIdentity{};

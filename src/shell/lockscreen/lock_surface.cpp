@@ -1,5 +1,8 @@
 #include "shell/lockscreen/lock_surface.h"
 
+#include "shell/lockscreen/foreign_session_lock.h"
+#include "shell/surface/shell_layer_surface.h"
+
 #include "capture/screencopy_capture.h"
 #include "core/log.h"
 #include "core/ui_phase.h"
@@ -748,7 +751,136 @@ bool LockSurface::initialize(ext_session_lock_v1* lock, wl_output* output, std::
   return true;
 }
 
+bool LockSurface::initializeForeign(ForeignSessionLock& lock, wl_output* output) {
+  if (output == nullptr || renderContext() == nullptr) {
+    return false;
+  }
+  if (m_transitionPhase == TransitionPhase::Cover && !ensureTransitionCaptureTexture()) {
+    m_transitionPhase = TransitionPhase::Disabled;
+    m_transitionProgress = 1.0F;
+    syncTransitionCover();
+  }
+
+  std::unique_ptr<ShellLayerSurface> surface = lock.createSurface(output);
+  if (surface == nullptr) {
+    return false;
+  }
+  surface->setRenderContext(renderContext());
+  surface->setAnimationManager(&m_animations);
+  surface->setSceneRoot(&m_root);
+  surface->setConfigureCallback([this](std::uint32_t /*width*/, std::uint32_t /*height*/) { requestLayout(); });
+  surface->setPrepareFrameCallback([this](bool needsUpdate, bool needsLayout) {
+    prepareFrame(needsUpdate, needsLayout);
+  });
+  if (m_frameTickCallback) {
+    surface->setFrameTickCallback(m_frameTickCallback);
+  }
+  surface->setFrameDoneCallback([this] { onForeignFrameDone(); });
+  if (!surface->initialize(output)) {
+    return false;
+  }
+  m_foreign = std::move(surface);
+  m_output = output;
+  m_receivedConfigure = true;
+  requestUpdate();
+  requestRedraw();
+  return true;
+}
+
+void LockSurface::requestUpdate() {
+  if (m_foreign != nullptr) {
+    m_foreign->requestUpdate();
+  } else {
+    Surface::requestUpdate();
+  }
+}
+
+void LockSurface::requestUpdateOnly() {
+  if (m_foreign != nullptr) {
+    m_foreign->requestUpdateOnly();
+  } else {
+    Surface::requestUpdateOnly();
+  }
+}
+
+void LockSurface::requestLayout() {
+  if (m_foreign != nullptr) {
+    m_foreign->requestLayout();
+  } else {
+    Surface::requestLayout();
+  }
+}
+
+void LockSurface::requestRedraw() {
+  if (m_foreign != nullptr) {
+    m_foreign->requestRedraw();
+  } else {
+    Surface::requestRedraw();
+  }
+}
+
+void LockSurface::requestFrameTick() {
+  if (m_foreign != nullptr) {
+    m_foreign->requestFrameTick();
+  } else {
+    Surface::requestFrameTick();
+  }
+}
+
+void LockSurface::renderNow() {
+  if (m_foreign != nullptr) {
+    m_foreign->renderNow();
+  } else {
+    Surface::renderNow();
+  }
+}
+
+void LockSurface::discardPendingFrameCallback() {
+  if (m_foreign == nullptr) {
+    Surface::discardPendingFrameCallback();
+  }
+}
+
+void LockSurface::setFrameTickCallback(FrameTickCallback callback) {
+  m_frameTickCallback = callback;
+  if (m_foreign != nullptr) {
+    m_foreign->setFrameTickCallback(std::move(callback));
+  } else {
+    Surface::setFrameTickCallback(std::move(callback));
+  }
+}
+
+RenderTarget& LockSurface::renderTarget() noexcept {
+  return m_foreign != nullptr ? m_foreign->renderTarget() : Surface::renderTarget();
+}
+
+std::uint32_t LockSurface::width() const noexcept { return m_foreign != nullptr ? m_foreign->width() : Surface::width(); }
+
+std::uint32_t LockSurface::height() const noexcept {
+  return m_foreign != nullptr ? m_foreign->height() : Surface::height();
+}
+
+wl_surface* LockSurface::wlSurface() const noexcept {
+  return m_foreign != nullptr ? m_foreign->wlSurface() : Surface::wlSurface();
+}
+
+void LockSurface::onForeignFrameDone() {
+  // A foreign backend reports each presented frame; treat it as the frame callback of that frame, including the
+  // sleep-frame check the Wayland path arms in render().
+  if (m_locked
+      && !m_sleepFrameReady
+      && (m_transitionPhase == TransitionPhase::Disabled
+          || m_transitionPhase == TransitionPhase::EnterEndpoint
+          || m_transitionPhase == TransitionPhase::Stable)) {
+    markSleepFrameShown();
+  }
+  onFrameCallbackDone();
+}
+
 void LockSurface::syncOutputScale(std::int32_t bufferScale, std::uint32_t configuredScaleNumerator) {
+  if (m_foreign != nullptr) {
+    return; // X11 has a single UI scale; the foreign surface follows it
+  }
   updateOutputScale(bufferScale, configuredScaleNumerator);
 }
 
@@ -2369,14 +2501,18 @@ void LockSurface::handleSleepFrameDone(void* data, wl_callback* callback, std::u
           && self->m_transitionPhase != TransitionPhase::Stable)) {
     return;
   }
-  self->m_sleepFrameReady = true;
-  if (self->m_transitionPhase == TransitionPhase::EnterEndpoint) {
-    self->m_transitionPhase = TransitionPhase::Stable;
-    self->notifyTransitionStateChanged();
+  self->markSleepFrameShown();
+}
+
+void LockSurface::markSleepFrameShown() {
+  m_sleepFrameReady = true;
+  if (m_transitionPhase == TransitionPhase::EnterEndpoint) {
+    m_transitionPhase = TransitionPhase::Stable;
+    notifyTransitionStateChanged();
   }
-  kLog.debug("lock surface ready for sleep output={}", self->m_outputKey);
-  if (self->m_sleepReadyCallback) {
-    self->m_sleepReadyCallback();
+  kLog.debug("lock surface ready for sleep output={}", m_outputKey);
+  if (m_sleepReadyCallback) {
+    m_sleepReadyCallback();
   }
 }
 
