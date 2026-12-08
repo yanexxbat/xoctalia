@@ -827,6 +827,14 @@ ScreenshotService::ScreenshotService(
 
 ScreenshotService::~ScreenshotService() = default;
 
+void ScreenshotService::shutdown() {
+  // The overlays free GPU textures through the shared RenderContext, which the application destroys before this
+  // service; tear them down while it is alive (an annotator open at exit used to crash here).
+  m_annotationOverlay.reset();
+  m_colorPickerOverlay.reset();
+  m_regionOverlay.reset();
+}
+
 void ScreenshotService::rememberRegion(const LogicalRect& region) {
   if (region.width < 2 || region.height < 2) {
     return;

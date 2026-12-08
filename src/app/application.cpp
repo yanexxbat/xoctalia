@@ -159,6 +159,7 @@ Application::~Application() {
   // API's pointer to it here, while both are still alive, or a plugin that used noctalia.cpuCores
   // releases its reference through a dangling pointer as its host is torn down.
   m_scriptApi.setSystemMonitor(nullptr);
+  m_screenshotService.shutdown();
   TooltipManager::instance().shutdown();
   m_notificationManager.flushPersistedHistory();
   auto& clipboardGlobals = m_wayland.extension<ClipboardGlobals>();

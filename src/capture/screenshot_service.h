@@ -62,6 +62,8 @@ public:
       NotificationManager& notifications, ClipboardService* clipboard = nullptr
   );
   ~ScreenshotService();
+  // Destroys open overlays; call before the RenderContext goes away.
+  void shutdown();
 
   bool available() const noexcept;
 
