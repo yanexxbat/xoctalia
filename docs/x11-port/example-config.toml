@@ -1,0 +1,38 @@
+# Example ~/.config/noctalia/config.toml for an X11 session (vxwm, dwm, i3, bspwm, ...).
+# Everything here also works on Wayland; only the comments are X11-specific.
+# All keys: docs/user/configuration and the in-app Settings (which write ~/.local/state/noctalia/settings.toml).
+
+[theme]
+mode = "dark"
+
+[bar.default]
+position = "top"
+
+# Bars and docks that reserve space set _NET_WM_STRUT_PARTIAL, so the window manager keeps windows clear of them.
+[dock]
+enabled = true
+pinned  = ["firefox", "kitty"]
+
+# The lock screen is an X11 locker: override-redirect windows plus keyboard and pointer grabs. If the shell dies
+# while locked, noctalia-x11-lock-guard keeps the session locked and asks for the password itself.
+[lockscreen]
+enabled             = true
+lock_before_suspend = true
+blurred_desktop     = true
+
+# Idle on X11 comes from the X server's input idle time (XSync IDLETIME), not ext_idle_notifier_v1.
+# Applications that inhibit over D-Bus (org.freedesktop.ScreenSaver) still pause these behaviors.
+# Remove xss-lock / `xset s` from the session script when using these, or both will lock.
+[idle.behavior.lock]
+timeout = 300
+action  = "lock"
+enabled = true
+
+[idle.behavior.screen-off]
+timeout = 600
+action  = "screen_off"      # DPMS off, and back on with the next input
+enabled = true
+
+# Auto-paste after picking a clipboard entry sends the keys with XTEST to the focused window.
+[shell]
+clipboard_auto_paste = "auto"

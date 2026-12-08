@@ -1,7 +1,8 @@
 # Noctalia X11 port: Phase 3 (the shell on X11)
 
-Status (2026-12-08): **the shell runs on X11 and covers most of what it does on Wayland, including the lock
-screen.** Not available on X11: screen capture (section 6). Commits: `24e641c`..`c7fb9f7` on branch `x11-port`.
+Status (2026-12-08): **the shell runs on X11 and covers what it does on Wayland, including the lock screen, screen
+and window capture.** What remains X11-specific is in section 6. Commits from `24e641c` on branch `x11-port`.
+Installation: [INSTALL.md](INSTALL.md); Gentoo ebuild in `packaging/gentoo/`.
 
 ## 1. What runs on X11
 
@@ -16,15 +17,20 @@ screen.** Not available on X11: screen capture (section 6). Commits: `24e641c`..
 | Popups: tooltips, context menus, dropdowns, tray menus | ✅ | positioned with xdg_positioner rules; grabbing popups take the keyboard |
 | OSD, notification toasts | ✅ | |
 | Desktop widgets | ✅ | stacked between the wallpaper and application windows |
-| Dock, screen and hot corners, plugin layers, idle grace overlay | migrated, not tested live | |
+| Dock | ✅ | one window per monitor; show/hide/toggle |
+| Screen and hot corners, plugin layers, idle grace overlay | migrated, not tested live | |
 | Idle behaviours (lock/screen-off/commands), live idle, plugin idle watches | ✅ | XSync IDLETIME alarms, event-driven; caffeine respected |
 | Night light | ✅ | RandR CRTC gamma; original ramps restored on exit |
-| Screen off/on (idle action, lock power-off path) | built, not tested live | DPMS |
-| Clipboard: copy/paste, history, keep content of closed apps | ✅ | CLIPBOARD selection with INCR; PRIMARY not handled |
-| Auto-paste after picking a clipboard/launcher entry | built, not tested live | XTEST Ctrl+V / Ctrl+Shift+V / Shift+Insert |
+| Screen off/on (idle action, lock power-off path) | ✅ | DPMS |
+| Clipboard: copy/paste, history, keep content of closed apps | ✅ | CLIPBOARD selection with INCR (the shell does not use PRIMARY on Wayland either) |
+| Auto-paste after picking a clipboard/launcher entry | ✅ | XTEST Ctrl+V / Ctrl+Shift+V / Shift+Insert |
 | Keyboard layout name, layout/modifier change events, lock keys | ✅ / events not tested live | XKB |
+| Keyboard layout cycling (`keyboard-layout-cycle`, lock screen button) | ✅ | locks the next XKB group |
 | Cursor shapes, hidden cursor | ✅ / hidden cursor not tested live | xcb-cursor |
 | Lock screen | ✅ | the regular lock screen UI on one override-redirect window per monitor; keyboard + pointer grabs; `noctalia-x11-lock-guard` keeps the session locked if the shell dies (section 2a) |
+| Screenshots (fullscreen, region), color picker, annotation, lock screen blurred desktop | ✅ | composed from the windows (section 2b) |
+| Window capture: switcher thumbnails, `screenshot-window`, annotation window capture | ✅ | GetImage of the client window; windows on hidden workspaces fall back to icons |
+| Overlays above application and fullscreen windows | ✅ | re-raised when a foreign top-level maps or restacks; lock surfaces topmost |
 
 ## 2. Architecture
 
@@ -76,6 +82,26 @@ unlocks (windows gone, grabs released, guard exits); `kill -9` of the shell whil
 monitors and grabs input at once, a wrong password shows "Wrong password.", the right one ends the guard. Tests used a
 stand-in for noctalia-pam-helper (`NOCTALIA_PAM_HELPER_PATH`) that accepts one fixed password, so the account's
 pam_faillock counter was never touched. `NOCTALIA_X11_LOCK_GUARD_PATH` overrides the guard location.
+
+### 2b. Capture
+
+Reading the root window is not enough under picom on NVIDIA: GL-rendered windows are redirected, and the root's
+contents can be minutes old. `captureScreenRect` (`lib/x11/x11_capture.cpp`) instead walks the root's children
+bottom to top (QueryTree), reads every viewable InputOutput window of depth 24 or 32 with GetImage (in bands of about
+2 M pixels), blends ARGB windows premultiplied, and draws the XFixes cursor on request. Redirection keeps each
+window's contents current, so the result matches the screen.
+
+- Output capture: `ScreencopyGlobals::setForeignCapture`, served by `X11ShellBackend::captureOutput` (output-logical
+  region to root pixels, clipped). `ScreencopyCapture` runs it synchronously and completes on the next loop turn;
+  `captureOutputBlocking` short-circuits to it. The screenshot, color picker and annotation overlays use
+  `createShellLayerSurface`, so they become X11 override-redirect windows.
+- Window capture: `ImageCaptureGlobals::setForeignToplevelCapture`, served by `X11ShellBackend::captureToplevel`
+  (`captureWindowContents`: GetImage of the client window over black). The X11 toplevel handles double as capture
+  identities (`WaylandToplevels::setHandlesAreCaptureIdentities`), so `ToplevelInfo::extHandle`,
+  `visitExtToplevelHandles` and the `extWindows*` lookups resolve them without ext-foreign-toplevel-list.
+- Stacking: `X11ShellBackend` selects SubstructureNotify on the root. After any foreign top-level maps, configures or
+  circulates, it raises mapped override-redirect shell windows (overlays, panels, popups in creation order), then lock
+  surfaces. This replaces the lock's own root watch and stands in for the overlay layer's guarantee.
 
 ### Layers on X11
 
@@ -134,7 +160,15 @@ it failed once and passed alone.
 | Night light | ✅ forced on: CRTC ramps warmed (at 3/4: r 49199, g 39709, b 32043); restored to neutral after exit |
 | Clipboard | ✅ text in both directions (xclip); 400 KB in via INCR (exact); 1.3 MB in via INCR, adopted when xclip exited and served back via INCR (exact) |
 | IPC / dmenu | ✅ `noctalia msg` against `noctalia-x11-0.sock`; dmenu socket listening |
-| Not tested live | dock, corners, plugin layers, window switcher, idle grace overlay, DPMS, XTEST paste, layout/modifier events, hidden cursor, multi-layout keyboards, RandR hotplug, UI scale ≠ 1 |
+| Screen capture | ✅ fullscreen and region screenshots current (ARGB blended); color picker copied `#0F0F0F`; annotation froze the desktop and saved; the lock transition starts from a captured desktop |
+| Window capture | ✅ the switcher shows a live preview of kitty; `screenshot-window` saved the focused window (1896x1022) |
+| DPMS | ✅ `dpms-off` → `xset q` "Monitor is Off", `dpms-on` → "On" |
+| XTEST auto-paste | ✅ picking a clipboard entry sent Ctrl+Shift+V to a test window that had focus |
+| Dock | ✅ one window per monitor (1920x127, 1080x127) with the running kitty; show/hide/toggle. Until `83557d8` `dock-show` crashed (a Wayland roundtrip on a null display). |
+| Window switcher | ✅ opens with the keyboard grabbed; Escape closes it and releases the grab |
+| Layout cycling | ✅ with `us,de`: XKB group 0 → 1 → 0 |
+| Overlay stacking | ✅ a foreign override-redirect window raised over the OSD, and over the lock, was covered again within 300 ms |
+| Not tested live | corners, plugin layers, idle grace overlay, layout/modifier events, hidden cursor, RandR hotplug, UI scale ≠ 1 |
 
 ## 5. Measurements (full shell, idle, 30 s without input)
 
@@ -152,9 +186,8 @@ About 20 MB of RSS is Mesa's EGL driver, which glvnd loads next to NVIDIA's (PHA
 | Area | Why | What to use instead / how it could be done |
 | --- | --- | --- |
 | **Lock screen** | Now ported (section 2a). The limits that remain are X11's own: a VT switch or killing the X server ends any X locker. | `DontVTSwitch` / `DontZap` in xorg.conf |
-| **Screenshots, color picker, annotation, overview capture** | On the test machine (picom, NVIDIA), reading the root window returns stale content for GL-rendered windows (`maim` showed a 12-minute-old frame); reading one window at a time works. A correct capture would have to assemble every window in stacking order (Composite pixmaps, shapes, ARGB). These overlays still use the Wayland LayerSurface. | `maim`/`scrot`/`flameshot` where they work; a per-window Composite capture as its own project. |
-| PRIMARY selection | not implemented (CLIPBOARD only) | the same code with the PRIMARY atom |
-| Keyboard layout cycling (`cycleKeyboardLayout`) | needs a compositor IPC backend; X11 would use XkbLockGroup | `setxkbmap` / WM key bindings |
+| Capture of windows on hidden workspaces | most WMs unmap them, and an unmapped window has no contents to read | the switcher shows the app icon |
+| Window shapes in capture | rectangular windows assumed; shaped (non-ARGB) windows capture their bounding box | rare with a compositing manager |
 | Legacy XEmbed tray icons | Noctalia's tray is StatusNotifierItem (D-Bus), which works unchanged | XEmbed as an optional later item |
 | Output configuration (resolution, arrangement) | wlr-output-management | `xrandr` / arandr |
 | Fractional per-monitor scale | X11 has one scale (Xft.dpi or `NOCTALIA_X11_SCALE`) | per-monitor scale config, later |
@@ -162,6 +195,5 @@ About 20 MB of RSS is Mesa's EGL driver, which glvnd loads next to NVIDIA's (PHA
 Known differences from Wayland:
 - A click that closes a panel or menu also reaches the window it lands on.
 - A crash leaves night-light gamma in place, because nothing restores the ramps.
-- Override-redirect surfaces (panels, OSDs, toasts, popups) are raised when they are shown. A window the WM raises
-  later can cover them, and there is no fullscreen awareness yet. Neither was seen in the tests, and neither was
-  tested specifically.
+- Override-redirect surfaces are re-raised after a foreign window maps or restacks, so for a moment (one loop turn)
+  a newly raised window can be on top.

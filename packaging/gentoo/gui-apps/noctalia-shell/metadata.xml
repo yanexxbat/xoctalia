@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<use>
+		<flag name="X">Build the X11 backend, so the shell runs under an EWMH X11 window manager (vxwm, dwm, i3, ...)</flag>
+		<flag name="jemalloc">Link <pkg>dev-libs/jemalloc</pkg> as the allocator</flag>
+	</use>
+	<upstream>
+		<remote-id type="github">noctalia-dev/noctalia-shell</remote-id>
+	</upstream>
+</pkgmetadata>
