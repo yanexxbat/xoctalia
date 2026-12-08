@@ -787,7 +787,9 @@ void X11Surface::setSceneRoot(Node* root) {
     return;
   }
   m_sceneRoot->setInvalidationCallback([this, alive = std::weak_ptr<int>(m_alive)](NodeInvalidation invalidation) {
-    if (alive.expired() || m_inFrame || currentUiPhase() != UiPhase::Idle) {
+    // Like the Wayland Surface: ignore only what prepareFrame itself dirties. Invalidations from the animation tick
+    // (a Collapsible changing its height) must request the layout pass that follows the tick, or it never runs.
+    if (alive.expired() || m_inPrepareFrame || currentUiPhase() != UiPhase::Idle) {
       return;
     }
     if (invalidation == NodeInvalidation::Layout) {
@@ -949,8 +951,10 @@ void X11Surface::preparePendingFrame() {
   m_updateRequested = false;
   m_layoutRequested = false;
   m_inFrame = true;
+  m_inPrepareFrame = true;
   const auto start = std::chrono::steady_clock::now();
   m_prepareFrameCallback(needsUpdate, needsLayout);
+  m_inPrepareFrame = false;
   m_inFrame = false;
   if (const float ms = elapsedMs(start); ms >= 8.0F) {
     kLog.debug("{}: prepareFrame took {:.1F}ms", m_config.name, ms);

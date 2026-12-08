@@ -278,6 +278,7 @@ private:
   bool m_nextFrameShouldTick = false;
   bool m_workQueued = false;
   bool m_inFrame = false;
+  bool m_inPrepareFrame = false;
   bool m_firstFrameRendered = false;
   bool m_holdFirstFrameForPendingContent = true;
   std::uint64_t m_renderCount = 0;
