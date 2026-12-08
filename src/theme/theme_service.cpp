@@ -72,7 +72,7 @@ namespace noctalia::theme {
       const auto* palette = findBuiltinPalette(cfg.builtinPalette);
       if (palette == nullptr) {
         kLog.warn("unknown builtin palette '{}', falling back to Noctalia", cfg.builtinPalette);
-        palette = findBuiltinPalette("Xoctalia");
+        palette = findBuiltinPalette("Noctalia");
       }
       const GeneratedPalette generated = expandBuiltinPalette(*palette);
       return {
@@ -159,7 +159,7 @@ namespace noctalia::theme {
   ThemeService::ThemeService(ConfigService& config, HttpClient& httpClient)
       : m_config(config), m_httpClient(httpClient) {
     // Shown until the configured theme resolves.
-    setPalette(mapGeneratedPaletteMode(expandBuiltinPalette(*findBuiltinPalette("Xoctalia")).dark));
+    setPalette(mapGeneratedPaletteMode(expandBuiltinPalette(*findBuiltinPalette("Noctalia")).dark));
   }
 
   ThemeService::~ThemeService() {

@@ -667,7 +667,7 @@ namespace noctalia::theme {
                         },
                 },
                 {
-                    .name = "Xoctalia",
+                    .name = "Noctalia",
                     .dark =
                         FixedPaletteMode{
                             .palette =
