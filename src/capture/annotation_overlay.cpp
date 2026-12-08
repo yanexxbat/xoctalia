@@ -19,7 +19,8 @@
 #include "render/scene/input_dispatcher.h"
 #include "render/scene/node.h"
 #include "shell/tooltip/tooltip_manager.h"
-#include "shell/wayland/layer_surface.h"
+#include "render/render_target.h"
+#include "shell/surface/shell_layer_surface.h"
 #include "ui/builders.h"
 #include "ui/controls/box.h"
 #include "ui/controls/button.h"
@@ -461,7 +462,7 @@ namespace capture {
 
   struct AnnotationOverlay::Instance {
     wl_output* output = nullptr;
-    std::unique_ptr<LayerSurface> surface;
+    std::unique_ptr<ShellLayerSurface> surface;
     // sceneRoot must be destroyed before `animations`: ~Node() calls cancelForOwner().
     AnimationManager animations;
     std::unique_ptr<Node> sceneRoot;
@@ -808,7 +809,7 @@ namespace capture {
           .defaultHeight = static_cast<std::uint32_t>(output.logicalHeight),
       };
 
-      inst->surface = std::make_unique<LayerSurface>(*m_wayland, std::move(config));
+      inst->surface = createShellLayerSurface(*m_wayland, std::move(config));
       auto* instPtr = inst.get();
       inst->surface->setRenderContext(m_renderContext);
       inst->surface->setAnimationManager(&inst->animations);

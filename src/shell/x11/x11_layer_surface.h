@@ -4,6 +4,7 @@
 #include "shell/x11/x11_shell_window.h"
 #include "x11/x11_surface.h"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -61,6 +62,13 @@ public:
   [[nodiscard]] zwlr_layer_surface_v1* layerSurface() const noexcept override;
   [[nodiscard]] std::uint32_t width() const noexcept override { return m_surface.width(); }
   [[nodiscard]] std::uint32_t height() const noexcept override { return m_surface.height(); }
+  [[nodiscard]] float effectiveBufferScale() const noexcept override { return m_surface.scale(); }
+  [[nodiscard]] std::uint32_t bufferWidthFor(std::uint32_t logicalWidth) const noexcept override {
+    return static_cast<std::uint32_t>(std::lround(static_cast<float>(logicalWidth) * m_surface.scale()));
+  }
+  [[nodiscard]] std::uint32_t bufferHeightFor(std::uint32_t logicalHeight) const noexcept override {
+    return static_cast<std::uint32_t>(std::lround(static_cast<float>(logicalHeight) * m_surface.scale()));
+  }
 
   void setInputRegion(const std::vector<InputRect>& rects) override { m_surface.setInputRegion(rects); }
   void setOpaque(bool /*opaque*/) override {}

@@ -55,6 +55,13 @@ public:
   void discardPendingFrameCallback() override { Surface::discardPendingFrameCallback(); }
   wl_surface* wlSurface() const noexcept override { return Surface::wlSurface(); }
   std::uint32_t width() const noexcept override { return Surface::width(); }
+  float effectiveBufferScale() const noexcept override { return Surface::effectiveBufferScale(); }
+  std::uint32_t bufferWidthFor(std::uint32_t logicalWidth) const noexcept override {
+    return Surface::bufferWidthFor(logicalWidth);
+  }
+  std::uint32_t bufferHeightFor(std::uint32_t logicalHeight) const noexcept override {
+    return Surface::bufferHeightFor(logicalHeight);
+  }
   std::uint32_t height() const noexcept override { return Surface::height(); }
   void setInputRegion(const std::vector<InputRect>& rects) override { Surface::setInputRegion(rects); }
   void setOpaque(bool opaque) override { Surface::setOpaque(opaque); }

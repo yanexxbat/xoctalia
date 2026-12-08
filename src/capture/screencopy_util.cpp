@@ -200,6 +200,17 @@ namespace screencopy {
       std::optional<std::chrono::steady_clock::time_point> deadline
   ) {
     error.clear();
+    if (capture.isForeign()) {
+      std::optional<ScreencopyImage> image = capture.captureForeignNow(output, std::nullopt, overlayCursor, error);
+      if (!image.has_value() || image->width <= 0 || image->height <= 0 || image->rgba.empty()) {
+        if (error.empty()) {
+          error = "capture returned an empty frame";
+        }
+        return CaptureOutputStatus::CaptureFailed;
+      }
+      out = std::move(*image);
+      return CaptureOutputStatus::Success;
+    }
     const auto captureDeadline = deadline.value_or(std::chrono::steady_clock::now() + kBlockingCaptureTimeout);
     if (std::chrono::steady_clock::now() >= captureDeadline) {
       error = "screencopy capture timed out";

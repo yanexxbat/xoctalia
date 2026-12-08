@@ -1023,7 +1023,7 @@ void LockScreen::syncInstances() {
 bool LockScreen::shouldCaptureDesktop() const {
   if (m_configService == nullptr
       || m_wayland == nullptr
-      || m_wayland->extension<ScreencopyGlobals>().manager() == nullptr) {
+      || !m_wayland->extension<ScreencopyGlobals>().captureAvailable()) {
     return false;
   }
   const auto& lockscreen = m_configService->config().lockscreen;
@@ -1089,6 +1089,25 @@ bool LockScreen::captureDesktopSnapshots() {
 
   if (targets.empty()) {
     return true;
+  }
+
+  if (!m_wayland->isConnected()) {
+    // Foreign backend (X11): no sibling connection; its capture is synchronous and already upright.
+    ScreencopyCapture capture(*m_wayland);
+    if (!capture.available()) {
+      return true;
+    }
+    for (const auto& target : targets) {
+      ScreencopyImage image;
+      std::string error;
+      if (screencopy::captureOutputBlocking(capture, *m_wayland, target.output, image, error)
+          != screencopy::CaptureOutputStatus::Success) {
+        kLog.warn("lockscreen desktop capture failed for {}: {}", target.connectorName, error);
+        continue;
+      }
+      m_desktopCaptures[target.output] = std::move(image);
+    }
+    return generation == m_desktopCaptureGeneration;
   }
 
   const auto firstCaptureDeadline = std::chrono::steady_clock::now() + screencopy::kBlockingCaptureTimeout;
@@ -1185,7 +1204,7 @@ void LockScreen::chooseTransition() {
   }
   if (m_configService == nullptr
       || m_wayland == nullptr
-      || m_wayland->extension<ScreencopyGlobals>().manager() == nullptr) {
+      || !m_wayland->extension<ScreencopyGlobals>().captureAvailable()) {
     return;
   }
 

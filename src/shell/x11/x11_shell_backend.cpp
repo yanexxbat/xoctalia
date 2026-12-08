@@ -5,6 +5,7 @@
 
 #include "core/input/input_events.h"
 #include "core/log.h"
+#include "shell/wayland/capture_globals.h"
 #include "shell/wayland/output_power_globals.h"
 #include "shell/wayland/shell_globals.h"
 #include "shell/wayland/virtual_keyboard_service.h"
@@ -15,6 +16,7 @@
 #include "shell/x11/x11_shell_window.h"
 #include "shell/x11/x11_toplevels.h"
 #include "wayland/output_scale.h"
+#include "x11/x11_capture.h"
 
 #include <algorithm>
 #include <cmath>
@@ -38,6 +40,7 @@ X11ShellBackend::~X11ShellBackend() {
     m_wayland.extension<ShellGlobals>().setForeignIdleNotifier(nullptr);
     m_wayland.extension<ShellGlobals>().setForeignGammaControl(nullptr);
     m_wayland.extension<OutputPowerGlobals>().setForeignSetMode({});
+    m_wayland.extension<ScreencopyGlobals>().setForeignCapture({});
     m_idleNotifier.reset();
   }
   if (m_outsideClickListener != 0) {
@@ -65,6 +68,11 @@ bool X11ShellBackend::connect(std::string& error) {
   m_wayland.extension<ShellGlobals>().setForeignIdleNotifier(m_idleNotifier.get());
   m_wayland.extension<ShellGlobals>().setForeignGammaControl(this);
   m_wayland.extension<OutputPowerGlobals>().setForeignSetMode([this](bool on) { return m_x11.setDisplayPower(on); });
+  m_wayland.extension<ScreencopyGlobals>().setForeignCapture(
+      [this](wl_output* output, std::optional<LogicalRect> region, bool cursor, std::string& captureError) {
+        return captureOutput(output, region, cursor, captureError);
+      }
+  );
   m_installed = true;
   m_x11.setKeyboardStateCallback([this](bool layoutChanged, bool modifiersChanged) {
     if (modifiersChanged) {
@@ -293,6 +301,46 @@ void X11ShellBackend::restoreKeyboardGrab() {
       break;
     }
   }
+}
+
+std::optional<ScreencopyImage> X11ShellBackend::captureOutput(
+    wl_output* output, std::optional<LogicalRect> region, bool cursor, std::string& error
+) {
+  const std::optional<std::uint32_t> monitorId = monitorFor(output);
+  const X11Monitor* monitor = monitorId.has_value() ? m_x11.findMonitor(*monitorId) : nullptr;
+  if (monitor == nullptr) {
+    error = "unknown output";
+    return std::nullopt;
+  }
+  int x = monitor->x;
+  int y = monitor->y;
+  int width = static_cast<int>(monitor->width);
+  int height = static_cast<int>(monitor->height);
+  if (region.has_value() && region->width > 0 && region->height > 0) {
+    // Logical -> pixels with the single X11 UI scale, clipped to the monitor.
+    const float scale = m_x11.uiScale() > 0.0F ? m_x11.uiScale() : 1.0F;
+    const int rx = static_cast<int>(std::lround(static_cast<float>(region->x) * scale));
+    const int ry = static_cast<int>(std::lround(static_cast<float>(region->y) * scale));
+    const int rw = static_cast<int>(std::lround(static_cast<float>(region->width) * scale));
+    const int rh = static_cast<int>(std::lround(static_cast<float>(region->height) * scale));
+    const int x0 = std::clamp(rx, 0, width);
+    const int y0 = std::clamp(ry, 0, height);
+    const int x1 = std::clamp(rx + rw, 0, width);
+    const int y1 = std::clamp(ry + rh, 0, height);
+    x += x0;
+    y += y0;
+    width = x1 - x0;
+    height = y1 - y0;
+  }
+  std::optional<X11CaptureImage> captured = captureScreenRect(m_x11, x, y, width, height, cursor, error);
+  if (!captured.has_value()) {
+    return std::nullopt;
+  }
+  ScreencopyImage image;
+  image.width = captured->width;
+  image.height = captured->height;
+  image.rgba = std::move(captured->rgba);
+  return image;
 }
 
 std::vector<X11LayerSurface*> X11ShellBackend::lockSurfaces() const {

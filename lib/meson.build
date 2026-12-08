@@ -263,6 +263,7 @@ if is_variable('noctalia_ui_x11') and not noctalia_ui_x11.disabled()
       sources: files(
         'x11/x11_connection.cpp',
         'x11/x11_surface.cpp',
+        'x11/x11_capture.cpp',
       ),
       dependencies: _noctalia_ui_x11_deps + [noctalia_ui_dep],
       cpp_args: _noctalia_ui_cpp_args,

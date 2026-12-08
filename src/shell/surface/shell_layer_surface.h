@@ -108,6 +108,10 @@ public:
   // Logical size.
   [[nodiscard]] virtual std::uint32_t width() const noexcept = 0;
   [[nodiscard]] virtual std::uint32_t height() const noexcept = 0;
+  // Device pixels per logical pixel, and logical -> buffer sizes.
+  [[nodiscard]] virtual float effectiveBufferScale() const noexcept = 0;
+  [[nodiscard]] virtual std::uint32_t bufferWidthFor(std::uint32_t logicalWidth) const noexcept = 0;
+  [[nodiscard]] virtual std::uint32_t bufferHeightFor(std::uint32_t logicalHeight) const noexcept = 0;
 
   virtual void setInputRegion(const std::vector<InputRect>& rects) = 0;
   virtual void setOpaque(bool opaque) = 0;

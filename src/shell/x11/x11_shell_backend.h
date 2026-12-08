@@ -1,5 +1,6 @@
 #pragma once
 
+#include "capture/screencopy_capture.h"
 #include "shell/surface/shell_layer_surface.h"
 #include "shell/wayland/shell_globals.h"
 #include "wayland/popup_window.h"
@@ -78,6 +79,10 @@ public:
   [[nodiscard]] X11PopupSurface* popupFor(xdg_surface* identity) const;
   // The topmost Background-layer surface (wallpaper) on a monitor, if any.
   [[nodiscard]] X11LayerSurface* backgroundSurfaceFor(std::uint32_t monitorId) const;
+
+  // Screen capture for ScreencopyGlobals: the output (or a logical region of it), composed from the windows.
+  std::optional<ScreencopyImage>
+  captureOutput(wl_output* output, std::optional<LogicalRect> region, bool cursor, std::string& error);
 
   // Lock surfaces of the active X11SessionLock, in creation order.
   [[nodiscard]] std::vector<X11LayerSurface*> lockSurfaces() const;

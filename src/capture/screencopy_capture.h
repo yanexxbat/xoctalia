@@ -41,6 +41,11 @@ public:
   void capture(wl_output* output, std::optional<LogicalRect> region, bool overlayCursor, CompletionCallback onComplete);
   void cancelInFlight();
 
+  // Foreign backends (X11) capture synchronously; blocking callers use this directly.
+  [[nodiscard]] bool isForeign() const noexcept;
+  [[nodiscard]] std::optional<ScreencopyImage>
+  captureForeignNow(wl_output* output, std::optional<LogicalRect> region, bool overlayCursor, std::string& error);
+
   void fail(std::string message);
   void finish(ScreencopyImage image);
   void destroyPending();
@@ -51,4 +56,9 @@ private:
   bool m_busy = false;
   CompletionCallback m_onComplete;
   std::unique_ptr<ScreencopyCapturePending> m_pending;
+  struct ForeignResult {
+    std::optional<ScreencopyImage> image;
+    std::string error;
+  };
+  std::shared_ptr<ForeignResult> m_foreignResult;
 };

@@ -1,6 +1,7 @@
 #include "capture/screencopy_capture.h"
 
 #include "shell/wayland/capture_globals.h"
+#include "core/deferred_call.h"
 #include "wayland/wayland_connection.h"
 #include "wlr-screencopy-unstable-v1-client-protocol.h"
 
@@ -342,7 +343,8 @@ ScreencopyCapture::ScreencopyCapture(WaylandConnection& wayland)
 ScreencopyCapture::~ScreencopyCapture() { destroyPending(); }
 
 bool ScreencopyCapture::available() const noexcept {
-  return m_screencopy.manager() != nullptr && m_wayland.shm() != nullptr;
+  return (m_screencopy.manager() != nullptr && m_wayland.shm() != nullptr)
+      || (m_screencopy.manager() == nullptr && m_screencopy.foreignCapture() != nullptr);
 }
 
 void ScreencopyCapture::capture(
@@ -362,6 +364,29 @@ void ScreencopyCapture::capture(
   }
 
   destroyPending();
+
+  if (isForeign()) {
+    // Foreign backends capture synchronously; complete on the next loop turn like a protocol capture would, so
+    // callers never see their callback run inside capture().
+    std::string error;
+    std::optional<ScreencopyImage> image = m_screencopy.foreignCapture()(output, region, overlayCursor, error);
+    m_busy = true;
+    m_onComplete = std::move(onComplete);
+    m_foreignResult = std::make_shared<ForeignResult>(ForeignResult{std::move(image), std::move(error)});
+    DeferredCall::callLater([this, result = std::weak_ptr<ForeignResult>(m_foreignResult)] {
+      auto pending = result.lock();
+      if (pending == nullptr || pending != m_foreignResult) {
+        return; // cancelled
+      }
+      m_foreignResult.reset();
+      if (pending->image.has_value()) {
+        finish(std::move(*pending->image));
+      } else {
+        fail(pending->error.empty() ? "capture failed" : pending->error);
+      }
+    });
+    return;
+  }
 
   auto* manager = m_screencopy.manager();
   if (manager == nullptr) {
@@ -416,7 +441,22 @@ void ScreencopyCapture::finish(ScreencopyImage image) {
   }
 }
 
+bool ScreencopyCapture::isForeign() const noexcept {
+  return m_screencopy.manager() == nullptr && m_screencopy.foreignCapture() != nullptr;
+}
+
+std::optional<ScreencopyImage> ScreencopyCapture::captureForeignNow(
+    wl_output* output, std::optional<LogicalRect> region, bool overlayCursor, std::string& error
+) {
+  if (!isForeign()) {
+    error = "no foreign capture";
+    return std::nullopt;
+  }
+  return m_screencopy.foreignCapture()(output, region, overlayCursor, error);
+}
+
 void ScreencopyCapture::destroyPending() {
+  m_foreignResult.reset();
   if (m_pending == nullptr) {
     return;
   }
