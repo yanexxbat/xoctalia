@@ -14,6 +14,7 @@ Installation: [INSTALL.md](INSTALL.md); Gentoo ebuild in `packaging/gentoo/`.
 | Workspaces | ✅ | VXWM per-monitor tags (switching via `_VXWM_CMD`), or EWMH desktops on other WMs |
 | Active window, taskbar, dock items, window switcher | ✅ | EWMH client list; activate/close via `_VXWM_CMD` or EWMH |
 | Panels: launcher, control center, setup wizard, clipboard, ... | ✅ | override-redirect windows; Escape and outside clicks close them |
+| Settings window | ✅ | a managed window (tiled/floated by the WM); Super+Q / WM_DELETE_WINDOW closes it; dropdowns and menus attach to it. Missing until `c00d01f`: `settings-toggle` did nothing on X11 |
 | Popups: tooltips, context menus, dropdowns, tray menus | ✅ | positioned with xdg_positioner rules; grabbing popups take the keyboard |
 | OSD, notification toasts | ✅ | |
 | Desktop widgets | ✅ | stacked between the wallpaper and application windows |
