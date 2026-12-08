@@ -1831,13 +1831,13 @@ void ScreenshotService::deliverPickedColor(const capture::PickedColor& color) {
     kLog.warn("color pick clipboard copy failed");
     // The body still carries the value so the pick is not lost.
     m_notifications.addInternal(
-        "Noctalia", i18n::tr("bar.color-picker.copy-failed"), std::move(hex), Urgency::Critical,
+        "Xoctalia", i18n::tr("bar.color-picker.copy-failed"), std::move(hex), Urgency::Critical,
         kDefaultNotificationTimeout, std::nullopt, colorDiscImage(color)
     );
     return;
   }
   m_notifications.addInternal(
-      "Noctalia", i18n::tr("bar.color-picker.copied"), std::move(hex), Urgency::Low, kDefaultNotificationTimeout,
+      "Xoctalia", i18n::tr("bar.color-picker.copied"), std::move(hex), Urgency::Low, kDefaultNotificationTimeout,
       std::nullopt, colorDiscImage(color)
   );
 }
@@ -2495,7 +2495,7 @@ ScreenshotService::makeScreenshotPath(const OutputOptions& options, const std::s
 void ScreenshotService::notifySaved(const std::filesystem::path& path) {
   m_notifications.addOrReplace(
       NotificationRequest{
-          .appName = "Noctalia",
+          .appName = "Xoctalia",
           .summary = "Screenshot saved",
           .body = path.string(),
           .origin = NotificationOrigin::Internal,
@@ -2514,7 +2514,7 @@ void ScreenshotService::notifySaved(const std::filesystem::path& path) {
 }
 
 void ScreenshotService::notifyError(const std::string& message) {
-  m_notifications.addInternal("Noctalia", "Screenshot failed", message, Urgency::Critical);
+  m_notifications.addInternal("Xoctalia", "Screenshot failed", message, Urgency::Critical);
 }
 
 void ScreenshotService::setSoundPlayer(SoundPlayer* soundPlayer) { m_soundPlayer = soundPlayer; }

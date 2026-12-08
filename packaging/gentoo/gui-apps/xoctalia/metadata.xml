@@ -6,6 +6,6 @@
 		<flag name="jemalloc">Link <pkg>dev-libs/jemalloc</pkg> as the allocator</flag>
 	</use>
 	<upstream>
-		<remote-id type="github">noctalia-dev/noctalia-shell</remote-id>
+		<remote-id type="github">yanexxbat/xoctalia</remote-id>
 	</upstream>
 </pkgmetadata>

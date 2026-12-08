@@ -971,14 +971,14 @@
       "calendar-reminder-open": "Адкрыць",
       "calendar-reminder-untitled": "Падзея без назвы",
       "calendar-reminder-with-location": "{when}\n{location}",
-      "config-migration-body": "Абнавіце {path} у зыходным файле. Noctalia толькі тэрмінова прымяняе гэтую замену. Выканайце noctalia config validate, каб убачыць усе патрэбныя змены.",
+      "config-migration-body": "Абнавіце {path} у зыходным файле. Xoctalia толькі тэрмінова прымяняе гэтую замену. Выканайце xoctalia config validate, каб убачыць усе патрэбныя змены.",
       "config-migration-title": "Патрабуецца абнаўленне канфігурацыі",
       "dbus-disabled": "Апавяшчэнні DBus выключаныя",
       "desktop-widgets-editor": "Рэдактар віджэтаў",
       "desktop-widgets-editor-enabled": "Рэдактар віджэтаў працоўнага стала ўключаны. Пераключыцеся на пустую прастору, каб вокны не перакрывалі рэдактар.",
       "greeter-sync": "Noctalia Greeter",
       "greeter-sync-pending": "Сінхранізацыя выгляду з Greeter. Калі з'явіцца запыт адміністратара, ухваліце яго; аўтарызацыя без пароля залежыць ад сістэмнай палітыкі.",
-      "greeter-sync-pending-console": "Сінхранізацыя выгляду з Greeter. Калі патрабуецца аўтарызацыя, ухваліце запыт polkit у Noctalia, на TTY або кансолі.",
+      "greeter-sync-pending-console": "Сінхранізацыя выгляду з Greeter. Калі патрабуецца аўтарызацыя, ухваліце запыт polkit у Xoctalia, на TTY або кансолі.",
       "greeter-sync-pending-legacy": "Сінхранізацыя праз састарэлы аўтэнтыфікаваны памочнік. Патрабуецца ўхваленне адміністратара.",
       "greeter-sync-pending-manual": "Файлы падрыхтаваны для аўтэнтыфікаванай састарэлай сінхранізацыі. Выканайце ў тэрмінале памочнік прымянення, перадаўшы каталог стану пазіцыйным аргументам; калі выкарыстоўваеце ўласны шлях, захавайце NOCTALIA_GREETER_STATE_DIR. Або наладзьце shell.greeter_sync.privilege_command і сінхранізуйце паўторна.",
       "greeter-sync-pending-manual-pkexec": "Сінхранізацыя выгляду ў Greeter. Калі патрабуецца аўтарызацыя адміністратара, а запыт не паказваецца, выканайце ў тэрмінале: pkexec noctalia-greeter-apply-appearance --sync \"/run/user/$(id -u)/noctalia-greeter-sync\".",
@@ -986,7 +986,7 @@
       "greeter-sync-timeout": "Сінхранізацыя Greeter усё яшчэ чакае ухвалення адміністратара. Праверце TTY або кансоль на прадмет запыту polkit, уключыце агент polkit у наладах прыватнасці і бяспекі, або ўласнаручна выканайце pkexec.",
       "greeter-sync-timeout-manual": "Аўтэнтыфікаваная састарэлая сінхранізацыя ўсё яшчэ патрабуе ўхвалення адміністратара. Выканайце ў тэрмінале памочнік прымянення, перадаўшы каталог стану пазіцыйным аргументам; калі выкарыстоўваеце ўласны шлях, захавайце NOCTALIA_GREETER_STATE_DIR.",
       "greeter-sync-timeout-manual-pkexec": "Сінхранізацыя Greeter усё яшчэ патрабуе аўтарызацыі. Выканайце ў тэрмінале: pkexec noctalia-greeter-apply-appearance --sync \"/run/user/$(id -u)/noctalia-greeter-sync\"",
-      "keybind-app": "Noctalia",
+      "keybind-app": "Xoctalia",
       "keybind-invalid-modifier": "Гэта спалучэнне можа быць адной клавішай без мадыфікатараў.",
       "keybind-invalid-printable": "Клавішам-сімвалам (літарам, лічбам, пунктуацыі і інш.) патрабуюцца мадыфікатары, такія як Ctrl або Alt.",
       "keybind-invalid-super": "Клавіша Super/Windows не можа быць выкарыстана ў спалучэннях клавішаў абалонкі.",
@@ -1067,7 +1067,7 @@
     },
     "enable-failed": {
       "body-error": "{plugin}: {error}",
-      "body-incompatible": "{plugin} разлічаны на API {version}; ваша Noctalia падтрымлівае API {oldest}–{current}.",
+      "body-incompatible": "{plugin} разлічаны на API {version}; ваша Xoctalia падтрымлівае API {oldest}–{current}.",
       "body-timeout": "{plugin} усталёўвалася надта доўга.",
       "title": "Убудова не ўключана"
     }
@@ -1841,7 +1841,7 @@
         "deprecated": "састарэлая",
         "empty": "Няма ўключаных убудоў.",
         "held-back": "старэйшая версія",
-        "held-back-hint": "v{version} патрабуе API {required}; ваша Noctalia падтрымлівае версіі да {current}. Абнавіце Noctalia, каб атрымаць.",
+        "held-back-hint": "v{version} патрабуе API {required}; ваша Xoctalia падтрымлівае версіі да {current}. Абнавіце Xoctalia, каб атрымаць.",
         "incompatible-plugin-api": "несумяшчальны API",
         "remove": "Выдаліць убудову",
         "requires": "Патрабуе {dependencies}",
@@ -1885,15 +1885,15 @@
         "update": "Абнавіць крыніцу"
       },
       "store": {
-        "add": "Дадаць у Noctalia",
+        "add": "Дадаць у Xoctalia",
         "back-to-catalog": "Вярнуцца ў каталог",
         "categories": "Катэгорыі",
         "category-all": "Усе",
         "empty": "Убудоў не знойдзена",
         "held-back": "Старэйшая версія",
-        "held-back-hint": "Усталюе {version} для API {resolved}. Найноўшая версія {latest} патрабуе API {latestRequired}; ваша Noctalia падтрымлівае версіі да {current}.",
+        "held-back-hint": "Усталюе {version} для API {resolved}. Найноўшая версія {latest} патрабуе API {latestRequired}; ваша Xoctalia падтрымлівае версіі да {current}.",
         "incompatible": "Несумяшчальная",
-        "incompatible-hint": "Патрабуе API {required}; ваша Noctalia падтрымлівае API {oldest}–{current}.",
+        "incompatible-hint": "Патрабуе API {required}; ваша Xoctalia падтрымлівае API {oldest}–{current}.",
         "installed": "Усталяваныя",
         "loading": "Загрузка каталога…",
         "no-readme": "Апісання няма",
@@ -2019,7 +2019,7 @@
           "label": "Абсалютны чорны"
         },
         "shell-theme-mode": {
-          "description": "Замацаваць уласны светлы або цёмны рэжым Noctalia; «Сачыць» трымае яго ў адпаведнасці з рэжымам тэмы",
+          "description": "Замацаваць уласны светлы або цёмны рэжым Xoctalia; «Сачыць» трымае яго ў адпаведнасці з рэжымам тэмы",
           "label": "Рэжым тэмы абалонкі"
         },
         "show-close-buttons": {
@@ -2501,7 +2501,7 @@
             "label": "Пры завяршэнні працы"
           },
           "started": {
-            "description": "Каманда, якая выконваецца пасля запуску Noctalia",
+            "description": "Каманда, якая выконваецца пасля запуску Xoctalia",
             "label": "Пры запуску"
           },
           "theme-mode-changed": {
@@ -2932,7 +2932,7 @@
           "label": "Паказваць кнопку сеансу"
         },
         "launcher-show-settings-button": {
-          "description": "Паказваць ярлык для налад Noctalia",
+          "description": "Паказваць ярлык для налад Xoctalia",
           "label": "Паказваць кнопку налад"
         },
         "launcher-sort-by-usage": {
@@ -3450,9 +3450,9 @@
           "label": "Подпісы раскладак клавіятуры"
         },
         "launch-apps-as-systemd-services": {
-          "description": "Запускаць праграмы ў асобных службах systemd, каб яны не дзялілі cgroup Noctalia",
+          "description": "Запускаць праграмы ў асобных службах systemd, каб яны не дзялілі cgroup Xoctalia",
           "label": "Запускаць праграмы як службы systemd",
-          "requires-systemd-session": "Патрабуе, каб Noctalia працавала як карыстальніцкая служба systemd (uwsm або карыстальніцкі юніт systemd)"
+          "requires-systemd-session": "Патрабуе, каб Xoctalia працавала як карыстальніцкая служба systemd (uwsm або карыстальніцкі юніт systemd)"
         },
         "launch-apps-custom-command": {
           "description": "Абгортвае праграмы, якія запускаюцца з меню запуску, дока і панэлі задач; замяняе $CMD зыходнай камандай",
@@ -4217,7 +4217,7 @@
             "label": "Выклікаць апошняе дзеянне апавяшчэння"
           },
           "notification-show": {
-            "description": "Паказаць унутранае апавяшчэнне Noctalia",
+            "description": "Паказаць унутранае апавяшчэнне Xoctalia",
             "label": "Паказаць апавяшчэнне"
           },
           "osd-disable": {
@@ -5220,8 +5220,8 @@
       "export-config": "Экспарт канфігурацыі…",
       "export-config-saved": "Экспарт канфігурацыі захаваны.",
       "filter-overridden": "Перавызначаныя",
-      "legacy-config-warning": "Састарэлая налада: {issue}. Адрэдагуйце гэты зыходны запіс; Noctalia ужывае замену толькі часова. Выканайце noctalia config validate, каб атрымаць спіс усіх неабходных змен.",
-      "native-title": "Налады Noctalia",
+      "legacy-config-warning": "Састарэлая налада: {issue}. Адрэдагуйце гэты зыходны запіс; Xoctalia ужывае замену толькі часова. Выканайце xoctalia config validate, каб атрымаць спіс усіх неабходных змен.",
+      "native-title": "Налады Xoctalia",
       "no-results": "Налад не знойдзена",
       "no-results-hint": "Паспрабуйце іншую назву налады або ключ канфігурацыі.",
       "offline-mode-notice": {
@@ -5257,7 +5257,7 @@
     "no-wallpaper-selected": "Шпалеры не выбраны",
     "select-wallpaper": "Выбраць шпалеры",
     "subtitle": "Некалькі хуткіх выбараў, каб пачаць.",
-    "title": "Вітаем у Noctalia",
+    "title": "Вітаем у Xoctalia",
     "wallpaper": "Шпалеры",
     "wallpaper-scheme": "Схема шпалер"
   },

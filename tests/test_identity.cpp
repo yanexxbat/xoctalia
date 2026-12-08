@@ -5,7 +5,10 @@
 namespace {
 
   const bool kIdentitySet = [] {
-    setApplicationIdentity(shellApplicationIdentity());
+    // Die Testdaten legen ihre Ordner unter dem Upstream-Namen "noctalia" an; xoctalia ändert nur den Shell-Namen.
+    ApplicationIdentity identity = shellApplicationIdentity();
+    identity.name = "noctalia";
+    setApplicationIdentity(identity);
     return true;
   }();
 

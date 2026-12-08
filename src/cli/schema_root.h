@@ -40,8 +40,8 @@ namespace noctalia::cli {
   };
 
   inline constexpr Command kRootCmd{
-      "noctalia",
-      "A sleek, customizable desktop shell crafted for Wayland",
+      "xoctalia",
+      "Noctalia desktop shell with an X11 backend (fork of noctalia-dev/noctalia-shell)",
       {},
       "For more information and documentation, visit:\n  https://noctalia.dev",
       kRootFlags,

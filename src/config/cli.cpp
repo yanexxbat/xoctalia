@@ -1,3 +1,4 @@
+#include "core/application_identity.h"
 #include "config/cli.h"
 
 #include "cli/help.h"
@@ -212,8 +213,8 @@ namespace noctalia::config {
 
       const std::filesystem::path configHome = target / "config-home";
       const std::filesystem::path stateHome = target / "state-home";
-      const std::filesystem::path configDir = configHome / "noctalia";
-      const std::filesystem::path stateDir = stateHome / "noctalia";
+      const std::filesystem::path configDir = configHome / applicationIdentity().name;
+      const std::filesystem::path stateDir = stateHome / applicationIdentity().name;
 
       // Validate the whole report before --force deletes anything.
       std::vector<std::pair<std::filesystem::path, std::string>> configFiles;

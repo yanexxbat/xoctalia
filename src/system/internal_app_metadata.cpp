@@ -11,8 +11,8 @@ namespace internal_apps {
     constexpr InternalAppDefinition kInternalApps[] = {
         {
             .appId = "dev.noctalia.Noctalia",
-            .windowTitle = "Noctalia Settings",
-            .displayName = "Noctalia",
+            .windowTitle = "Xoctalia Settings",
+            .displayName = "Xoctalia",
             .iconAssetPath = "noctalia.svg",
         },
     };

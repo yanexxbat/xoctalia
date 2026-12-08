@@ -983,14 +983,14 @@
       "calendar-reminder-open": "Öppna",
       "calendar-reminder-untitled": "Namnlös händelse",
       "calendar-reminder-with-location": "{when}\n{location}",
-      "config-migration-body": "Uppdatera {path} i källfilen. Noctalia tillämpar ersättningen endast tillfälligt. Kör noctalia config validate för att lista alla nödvändiga ändringar.",
+      "config-migration-body": "Uppdatera {path} i källfilen. Xoctalia tillämpar ersättningen endast tillfälligt. Kör xoctalia config validate för att lista alla nödvändiga ändringar.",
       "config-migration-title": "Konfigurationen behöver uppdateras",
       "dbus-disabled": "DBus-aviseringar inaktiverade",
       "desktop-widgets-editor": "Widgetredigerare",
       "desktop-widgets-editor-enabled": "Redigeraren för skrivbordswidgetar är aktiv. Byt till en tom arbetsyta så att öppna fönster inte täcker redigeraren.",
       "greeter-sync": "Noctalia Greeter",
       "greeter-sync-pending": "Synkroniserar utseendet till inloggningsskärmen. Godkänn eventuell administratörsförfrågan; lösenordsfri auktorisering följer systemets policy.",
-      "greeter-sync-pending-console": "Synkroniserar utseendet till inloggningsskärmen. Godkänn vid behov polkit-förfrågan i Noctalia, på en TTY eller i en konsol.",
+      "greeter-sync-pending-console": "Synkroniserar utseendet till inloggningsskärmen. Godkänn vid behov polkit-förfrågan i Xoctalia, på en TTY eller i en konsol.",
       "greeter-sync-pending-legacy": "Synkroniserar via det äldre autentiserade hjälpverktyget. Administratörens godkännande krävs.",
       "greeter-sync-pending-manual": "Filerna är förberedda för äldre autentiserad synkronisering. Kör hjälpverktyget med positionsargument i en terminal och behåll NOCTALIA_GREETER_STATE_DIR om du använder en egen sökväg, eller konfigurera shell.greeter_sync.privilege_command och synkronisera igen.",
       "greeter-sync-pending-manual-pkexec": "Synkroniserar utseendet till inloggningsskärmen. Om administratörsbehörighet krävs och ingen dialog visas, kör i en terminal: pkexec noctalia-greeter-apply-appearance --sync \"/run/user/$(id -u)/noctalia-greeter-sync\".",
@@ -998,7 +998,7 @@
       "greeter-sync-timeout": "Synkroniseringen väntar fortfarande på auktorisering. Kontrollera en TTY eller konsol efter en polkit-förfrågan, aktivera polkit-agenten i säkerhetsinställningarna eller kör pkexec manuellt.",
       "greeter-sync-timeout-manual": "Äldre autentiserad synkronisering behöver fortfarande administratörens godkännande. Kör hjälpverktyget med positionsargument i en terminal och behåll NOCTALIA_GREETER_STATE_DIR om du använder en egen sökväg.",
       "greeter-sync-timeout-manual-pkexec": "Synkroniseringen behöver fortfarande auktorisering. Kör i en terminal: pkexec noctalia-greeter-apply-appearance --sync \"/run/user/$(id -u)/noctalia-greeter-sync\"",
-      "keybind-app": "Noctalia",
+      "keybind-app": "Xoctalia",
       "keybind-invalid-modifier": "Detta kortkommando tillåter en enda tangent utan modifierare.",
       "keybind-invalid-printable": "Skrivbara tangenter (bokstäver, siffror, symboler) kräver en modifierare som Ctrl eller Alt.",
       "keybind-invalid-super": "Super-/Windows-tangenten kan inte användas i skalets kortkommandon.",
@@ -1079,7 +1079,7 @@
     },
     "enable-failed": {
       "body-error": "{plugin}: {error}",
-      "body-incompatible": "{plugin} är avsett för insticksprograms-API {version}; denna Noctalia stöder API {oldest}–{current}.",
+      "body-incompatible": "{plugin} är avsett för insticksprograms-API {version}; denna Xoctalia stöder API {oldest}–{current}.",
       "body-timeout": "{plugin} tog för lång tid att installera.",
       "title": "Plugin inte aktivt"
     }
@@ -1864,7 +1864,7 @@
         "deprecated": "föråldrat",
         "empty": "Inga aktiverade insticksprogram.",
         "held-back": "äldre version",
-        "held-back-hint": "v{version} kräver insticksprograms-API {required}; den här versionen av Noctalia stöder upp till {current}. Uppgradera Noctalia för att få den.",
+        "held-back-hint": "v{version} kräver insticksprograms-API {required}; den här versionen av Xoctalia stöder upp till {current}. Uppgradera Xoctalia för att få den.",
         "incompatible-plugin-api": "inkompatibelt insticksprograms-API",
         "remove": "Ta bort insticksprogram",
         "requires": "Kräver: {dependencies}",
@@ -1908,15 +1908,15 @@
         "update": "Uppdatera källa"
       },
       "store": {
-        "add": "Lägg till i Noctalia",
+        "add": "Lägg till i Xoctalia",
         "back-to-catalog": "Tillbaka till katalogen över insticksprogram",
         "categories": "Kategorier",
         "category-all": "Alla",
         "empty": "Inga insticksprogram hittades",
         "held-back": "Äldre version",
-        "held-back-hint": "Installerar v{version} för insticksprograms-API {resolved}. Senaste v{latest} kräver API {latestRequired}; denna Noctalia-version stöder upp till {current}.",
+        "held-back-hint": "Installerar v{version} för insticksprograms-API {resolved}. Senaste v{latest} kräver API {latestRequired}; denna Xoctalia-version stöder upp till {current}.",
         "incompatible": "Inkompatibelt",
-        "incompatible-hint": "Kräver insticksprograms-API {required}; denna Noctalia-version stöder {oldest}–{current}.",
+        "incompatible-hint": "Kräver insticksprograms-API {required}; denna Xoctalia-version stöder {oldest}–{current}.",
         "installed": "Installerat",
         "loading": "Läser in katalog…",
         "no-readme": "Ingen beskrivning tillgänglig.",
@@ -2046,7 +2046,7 @@
           "label": "Äkta svart"
         },
         "shell-theme-mode": {
-          "description": "Lås Noctalias eget ljusa eller mörka läge; Följ synkroniserar med temaläget",
+          "description": "Lås Xoctalias eget ljusa eller mörka läge; Följ synkroniserar med temaläget",
           "label": "Skalets temaläge"
         },
         "show-close-buttons": {
@@ -2532,7 +2532,7 @@
             "label": "Vid avstängning"
           },
           "started": {
-            "description": "Kommando som körs efter att Noctalia startat",
+            "description": "Kommando som körs efter att Xoctalia startat",
             "label": "Vid start"
           },
           "theme-mode-changed": {
@@ -2987,7 +2987,7 @@
           "label": "Visa sessionsknapp"
         },
         "launcher-show-settings-button": {
-          "description": "Visa en genväg till Noctalias inställningar",
+          "description": "Visa en genväg till Xoctalias inställningar",
           "label": "Visa inställningsknapp"
         },
         "launcher-sort-by-usage": {
@@ -3521,9 +3521,9 @@
           "label": "Etiketter för tangentbordslayouter"
         },
         "launch-apps-as-systemd-services": {
-          "description": "Startar program i separata systemd-tjänster så att de inte delar Noctalias cgroup",
+          "description": "Startar program i separata systemd-tjänster så att de inte delar Xoctalias cgroup",
           "label": "Starta program som systemd-tjänster",
-          "requires-systemd-session": "Kräver att Noctalia körs som en systemd-användartjänst (uwsm eller en systemd-användarenhet)"
+          "requires-systemd-session": "Kräver att Xoctalia körs som en systemd-användartjänst (uwsm eller en systemd-användarenhet)"
         },
         "launch-apps-custom-command": {
           "description": "Omsluter program som startas från programstartaren, dockan och aktivitetsfältet; ersätter $CMD med originalkommandot",
@@ -4308,7 +4308,7 @@
             "label": "Utför senaste notisens åtgärd"
           },
           "notification-show": {
-            "description": "Visa en intern Noctalia-notis",
+            "description": "Visa en intern Xoctalia-notis",
             "label": "Visa en notis"
           },
           "osd-disable": {
@@ -5338,8 +5338,8 @@
       "export-config": "Exportera konfiguration…",
       "export-config-saved": "Konfigurationsexport sparad.",
       "filter-overridden": "Åsidosatt",
-      "legacy-config-warning": "Föråldrad inställning: {issue}. Ändra denna post i källfilen; Noctalia tillämpar ersättningen endast tillfälligt. Kör noctalia config validate för att lista alla ändringar som krävs.",
-      "native-title": "Noctalia-inställningar",
+      "legacy-config-warning": "Föråldrad inställning: {issue}. Ändra denna post i källfilen; Xoctalia tillämpar ersättningen endast tillfälligt. Kör xoctalia config validate för att lista alla ändringar som krävs.",
+      "native-title": "Xoctalia-inställningar",
       "no-results": "Inga inställningar hittades",
       "no-results-hint": "Prova ett annat inställningsnamn eller en annan konfigurationsnyckel.",
       "offline-mode-notice": {
@@ -5375,7 +5375,7 @@
     "no-wallpaper-selected": "Ingen bakgrundsbild vald",
     "select-wallpaper": "Välj bakgrundsbild",
     "subtitle": "Några snabba val för att komma igång.",
-    "title": "Välkommen till Noctalia",
+    "title": "Välkommen till Xoctalia",
     "wallpaper": "Bakgrundsbild",
     "wallpaper-scheme": "Färgschema från bakgrundsbild"
   },

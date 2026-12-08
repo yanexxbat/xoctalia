@@ -1,15 +1,15 @@
 [Desktop Entry]
 Type=Application
-Name=Noctalia
-Comment=A sleek, customizable desktop shell crafted for Wayland.
-Exec=noctalia --daemon
+Name=Xoctalia
+Comment=Noctalia desktop shell with an X11 backend.
+Exec=xoctalia --daemon
 Icon=noctalia
 Terminal=false
 Categories=Settings;DesktopSettings;
 StartupNotify=false
 Actions=Settings;
-Keywords=desktop;shell;wayland;
+Keywords=desktop;shell;wayland;x11;noctalia;
 
 [Desktop Action Settings]
 Name=Open Settings
-Exec=sh -c "noctalia msg settings-open || { noctalia --daemon && noctalia msg settings-open; }"
+Exec=sh -c "xoctalia msg settings-open || { xoctalia --daemon && xoctalia msg settings-open; }"

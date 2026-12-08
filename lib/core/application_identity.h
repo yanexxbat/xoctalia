@@ -18,6 +18,7 @@ void setApplicationIdentity(ApplicationIdentity identity);
 
 // Aborts if setApplicationIdentity() has not been called.
 [[nodiscard]] const ApplicationIdentity& applicationIdentity();
+[[nodiscard]] bool hasApplicationIdentity();
 
 // <envPrefix>_<suffix>
 [[nodiscard]] std::string applicationEnvVar(std::string_view suffix);

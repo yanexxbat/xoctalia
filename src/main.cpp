@@ -139,7 +139,7 @@ namespace {
       return 0;
     }
     if (std::strcmp(flag, "--help") == 0 || std::strcmp(flag, "-h") == 0) {
-      std::print("{}", noctalia::cli::renderHelp(noctalia::cli::kRootCmd, "noctalia"));
+      std::print("{}", noctalia::cli::renderHelp(noctalia::cli::kRootCmd, "xoctalia"));
       return 0;
     }
     return -1;

@@ -412,7 +412,7 @@ void PluginLayer::reloadScript() {
   auto name = m_sourcePath.filename().string();
   if (source.empty() || m_runtime == nullptr) {
     kLog.warn("hot reload: failed to reload '{}'", name);
-    notify::error("Noctalia", i18n::tr("bar.widgets.scripted.reload-failed"), name);
+    notify::error("Xoctalia", i18n::tr("bar.widgets.scripted.reload-failed"), name);
     return;
   }
   // Tick opt-ins and interval reset to defaults; the reloaded script re-declares them.
@@ -423,7 +423,7 @@ void PluginLayer::reloadScript() {
   m_runtime->reload(m_sourcePath.string(), std::move(source), makeScriptSnapshot());
   startUpdateTimer();
   kLog.info("hot reload: reloaded '{}'", name);
-  notify::info("Noctalia", i18n::tr("bar.widgets.scripted.reloaded"), name);
+  notify::info("Xoctalia", i18n::tr("bar.widgets.scripted.reloaded"), name);
 }
 
 void PluginLayer::startUpdateTimer() {

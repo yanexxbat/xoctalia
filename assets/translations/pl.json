@@ -769,7 +769,7 @@
       "desktop-widgets-editor-enabled": "Edytor widżetów pulpitu jest włączony. Przejdź na pusty obszar roboczy, aby otwarte okna nie zasłaniały edytora.",
       "greeter-sync": "Noctalia Greeter",
       "greeter-sync-success": "Wygląd zsynchronizowany. Zmiany będą obowiązywać na następnym ekranie logowania.",
-      "keybind-app": "Noctalia",
+      "keybind-app": "Xoctalia",
       "keybind-invalid-modifier": "Ten skrót przyjmuje jeden klawisz bez modyfikatorów.",
       "keybind-invalid-printable": "Klawishe drukowalne (litery, cyfry, symbole) wymagają modyfikatora, takiego jak Ctrl lub Alt.",
       "keybind-invalid-super": "Klawisz Super/Windows nie może być używany w skrótach shella.",
@@ -1782,7 +1782,7 @@
             "label": "Przy wyłączaniu"
           },
           "started": {
-            "description": "Polecenie do uruchomienia po uruchomieniu Noctalia",
+            "description": "Polecenie do uruchomienia po uruchomieniu Xoctalia",
             "label": "Przy starcie"
           },
           "theme-mode-changed": {
@@ -2273,9 +2273,9 @@
           "label": "Pokaż IP WAN"
         },
         "launch-apps-as-systemd-services": {
-          "description": "Uruchamia aplikacje w oddzielnych usługach systemd, aby nie udostępniały cgroup Noctalia",
+          "description": "Uruchamia aplikacje w oddzielnych usługach systemd, aby nie udostępniały cgroup Xoctalia",
           "label": "Uruchamiaj aplikacje jako usługi systemd",
-          "requires-systemd-session": "Wymaga uruchamiania Noctalia jako usługi użytkownika systemd (uwsm lub jednostka użytkownika systemd)"
+          "requires-systemd-session": "Wymaga uruchamiania Xoctalia jako usługi użytkownika systemd (uwsm lub jednostka użytkownika systemd)"
         },
         "launch-apps-custom-command": {
           "label": "Niestandardowa komenda uruchomienia aplikacji",
@@ -3122,7 +3122,7 @@
       "export-config": "Eksportuj konfigurację…",
       "export-config-saved": "Konfiguracja wyeksportowana.",
       "filter-overridden": "Nadpisane",
-      "native-title": "Ustawienia Noctalia",
+      "native-title": "Ustawienia Xoctalia",
       "no-results": "Nie znaleziono ustawień",
       "no-results-hint": "Spróbuj innej nazwy ustawienia lub klucza konfiguracji.",
       "offline-mode-notice": {
@@ -3158,7 +3158,7 @@
     "no-wallpaper-selected": "Nie wybrano tapety",
     "select-wallpaper": "Wybierz tapetę",
     "subtitle": "Kilka szybkich wyborów, aby zacząć.",
-    "title": "Witaj w Noctalia",
+    "title": "Witaj w Xoctalia",
     "wallpaper": "Tapeta",
     "wallpaper-scheme": "Schemat tapety"
   },

@@ -1,4 +1,9 @@
-# Noctalia on X11: installation
+# Xoctalia (Noctalia on X11): installation
+
+The executable is `xoctalia`; a `noctalia` link is installed too, because Noctalia plugins and scripts call
+`noctalia msg ...`. Config and state live in `~/.config/xoctalia` and `~/.local/state/xoctalia`. Coming from Noctalia,
+move `~/.config/noctalia`, `~/.local/state/noctalia`, `~/.local/share/noctalia` and `~/.cache/noctalia` to the
+`xoctalia` names.
 
 The X11 backend lets the whole shell (bar, dock, launcher, panels, notifications, OSD, wallpaper, desktop widgets,
 lock screen, screenshots, window switcher) run under an EWMH X11 window manager. It is developed and tested on vxwm
@@ -18,16 +23,16 @@ with picom on NVIDIA, Gentoo/OpenRC. Status and limits: [PHASE3.md](PHASE3.md).
 
 ## Gentoo
 
-The ebuild is in `packaging/gentoo/` of this repository (a minimal overlay, repo name `noctalia-local`).
+The ebuild is in `packaging/gentoo/` of this repository (a minimal overlay, repo name `xoctalia-local`).
 
 1. Register the overlay (as root):
 
    ```sh
-   mkdir -p /var/db/repos/noctalia-local
-   cp -r packaging/gentoo/* /var/db/repos/noctalia-local/
-   cat > /etc/portage/repos.conf/noctalia-local.conf <<'CONF'
-   [noctalia-local]
-   location = /var/db/repos/noctalia-local
+   mkdir -p /var/db/repos/xoctalia-local
+   cp -r packaging/gentoo/* /var/db/repos/xoctalia-local/
+   cat > /etc/portage/repos.conf/xoctalia-local.conf <<'CONF'
+   [xoctalia-local]
+   location = /var/db/repos/xoctalia-local
    auto-sync = no
    CONF
    ```
@@ -35,19 +40,19 @@ The ebuild is in `packaging/gentoo/` of this repository (a minimal overlay, repo
 2. Keywords. The ebuild is live (`9999`), and `dev-cpp/sdbus-c++` is `~amd64`:
 
    ```sh
-   echo 'gui-apps/noctalia-shell **' >> /etc/portage/package.accept_keywords/noctalia
-   echo 'dev-cpp/sdbus-c++ ~amd64'   >> /etc/portage/package.accept_keywords/noctalia
+   echo 'gui-apps/xoctalia **' >> /etc/portage/package.accept_keywords/xoctalia
+   echo 'dev-cpp/sdbus-c++ ~amd64'   >> /etc/portage/package.accept_keywords/xoctalia
    ```
 
 3. Building from a local checkout instead of GitHub (the X11 port is not upstream yet). git-r3 reads these overrides
    from the package environment; the portage user must be able to read the checkout:
 
    ```sh
-   cat > /etc/portage/env/noctalia-local-git.conf <<'CONF'
-   EGIT_OVERRIDE_REPO_NOCTALIA_DEV_NOCTALIA_SHELL="file:///home/USER/src/noctalia-shell"
-   EGIT_OVERRIDE_BRANCH_NOCTALIA_DEV_NOCTALIA_SHELL="x11-port"
+   cat > /etc/portage/env/xoctalia-local-git.conf <<'CONF'
+   EGIT_OVERRIDE_REPO_YANEXXBAT_XOCTALIA="file:///home/USER/src/xoctalia"
+   EGIT_OVERRIDE_BRANCH_YANEXXBAT_XOCTALIA="main"
    CONF
-   echo 'gui-apps/noctalia-shell noctalia-local-git.conf' >> /etc/portage/package.env
+   echo 'gui-apps/xoctalia xoctalia-local-git.conf' >> /etc/portage/package.env
    ```
 
    Only committed changes are built: git-r3 clones the repository, it does not copy the working tree.
@@ -55,7 +60,7 @@ The ebuild is in `packaging/gentoo/` of this repository (a minimal overlay, repo
 4. Install:
 
    ```sh
-   emerge -av gui-apps/noctalia-shell
+   emerge -av gui-apps/xoctalia
    ```
 
    USE flags: `X` (default on) builds the X11 backend and `noctalia-x11-lock-guard`; `jemalloc`; `test`.
@@ -86,7 +91,7 @@ in the background shortly before, with a small delay:
 ```sh
 # ~/.xinitrc or the WM's session script
 picom &
-(sleep 1; exec noctalia >"$HOME/.cache/noctalia.log" 2>&1) &
+(sleep 1; exec xoctalia >"$HOME/.cache/xoctalia.log" 2>&1) &
 exec vxwm
 ```
 
@@ -99,20 +104,20 @@ Things the shell replaces, so do not run them as well:
 | a wallpaper setter | only if the shell's wallpaper is enabled |
 | another shell on the same session bus (DSS/Quickshell) | both would claim the notification and tray names |
 
-Keybindings stay in the window manager: bind keys to `noctalia msg ...`, for example
+Keybindings stay in the window manager: bind keys to `xoctalia msg ...`, for example
 
 ```text
-Super+Space   noctalia msg panel-toggle launcher
-Alt+Tab       noctalia msg window-switcher
-Super+L       noctalia msg session lock
-Print         noctalia msg screenshot-region
-Super+V       noctalia msg panel-toggle clipboard
+Super+Space   xoctalia msg panel-toggle launcher
+Alt+Tab       xoctalia msg window-switcher
+Super+L       xoctalia msg session lock
+Print         xoctalia msg screenshot-region
+Super+V       xoctalia msg panel-toggle clipboard
 ```
 
 ## Configuration
 
-`~/.config/noctalia/*.toml`, the same as on Wayland. [example-config.toml](example-config.toml) is a starting point
-with comments on what differs under X11. Settings changed in the GUI land in `~/.local/state/noctalia/settings.toml`
+`~/.config/xoctalia/*.toml`, the same as on Wayland. [example-config.toml](example-config.toml) is a starting point
+with comments on what differs under X11. Settings changed in the GUI land in `~/.local/state/xoctalia/settings.toml`
 and take priority over the files.
 
 ## Lock screen security on X11
@@ -137,7 +142,7 @@ EndSection
 
 ## Troubleshooting
 
-- `noctalia msg status` answers when the shell is running; the log is wherever stdout went.
+- `xoctalia msg status` answers when the shell is running; the log is wherever stdout went.
 - No blur or transparency: check that picom runs (`_NET_WM_CM_S0` has an owner).
 - Panels behind fullscreen windows: the shell re-raises its overlays when another top-level window maps or restacks.
   A WM that stacks its own frames above override-redirect windows would defeat that; report it.

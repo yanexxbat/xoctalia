@@ -975,14 +975,14 @@
       "calendar-reminder-open": "開く",
       "calendar-reminder-untitled": "無題の予定",
       "calendar-reminder-with-location": "{when}\n{location}",
-      "config-migration-body": "ソースファイル内の{path}を更新してください。Noctaliaはこの置換を一時的にのみ適用しています。必要な変更をすべて確認するには、noctalia config validateを実行してください。",
+      "config-migration-body": "ソースファイル内の{path}を更新してください。Xoctaliaはこの置換を一時的にのみ適用しています。必要な変更をすべて確認するには、xoctalia config validateを実行してください。",
       "config-migration-title": "設定の更新が必要です",
       "dbus-disabled": "DBus通知は無効です",
       "desktop-widgets-editor": "ウィジェット編集",
       "desktop-widgets-editor-enabled": "デスクトップウィジェットの編集が有効です。開いているウィンドウで編集画面が隠れないよう、空のワークスペースに切り替えてください。",
       "greeter-sync": "Noctalia Greeter",
       "greeter-sync-pending": "外観設定をグリーターに同期しています。管理者の認証画面が表示された場合は承認してください。パスワード不要の認証はシステムポリシーに従います。",
-      "greeter-sync-pending-console": "外観設定をグリーターに同期しています。認証が必要な場合は、Noctalia、TTY、またはコンソールに表示されるpolkitの認証要求を承認してください。",
+      "greeter-sync-pending-console": "外観設定をグリーターに同期しています。認証が必要な場合は、Xoctalia、TTY、またはコンソールに表示されるpolkitの認証要求を承認してください。",
       "greeter-sync-pending-legacy": "認証済みの従来方式ヘルパーを使用して同期しています。管理者の承認が必要です。",
       "greeter-sync-pending-manual": "認証済みの従来方式の同期用ファイルを準備しました。ターミナルで位置引数形式の適用ヘルパーを実行してください。独自の保存先を使用している場合はNOCTALIA_GREETER_STATE_DIRを引き継ぐか、shell.greeter_sync.privilege_commandを設定してから、もう一度同期してください。",
       "greeter-sync-pending-manual-pkexec": "外観設定をグリーターに同期しています。管理者の認証が必要なのに認証要求が表示されない場合は、ターミナルで次のコマンドを実行してください：pkexec noctalia-greeter-apply-appearance --sync \"/run/user/$(id -u)/noctalia-greeter-sync\"",
@@ -990,7 +990,7 @@
       "greeter-sync-timeout": "グリーターの同期は、まだ認証待ちです。TTYまたはコンソールでpolkitの認証要求を確認するか、セキュリティ設定でpolkitエージェントを有効にするか、pkexecを手動で実行してください。",
       "greeter-sync-timeout-manual": "認証済みの従来方式の同期には、引き続き管理者の承認が必要です。ターミナルで位置引数形式の適用ヘルパーを実行し、独自の保存先を使用している場合はNOCTALIA_GREETER_STATE_DIRを引き継いでください",
       "greeter-sync-timeout-manual-pkexec": "グリーターの同期には、まだ認証が必要です。ターミナルで次のコマンドを実行してください：pkexec noctalia-greeter-apply-appearance --sync \"/run/user/$(id -u)/noctalia-greeter-sync\"",
-      "keybind-app": "Noctalia",
+      "keybind-app": "Xoctalia",
       "keybind-invalid-modifier": "このショートカットには、修飾キーを使わない単一のキーを指定できます。",
       "keybind-invalid-printable": "文字入力キー（英字、数字、記号）を使用するには、CtrlやAltなどの修飾キーが必要です。",
       "keybind-invalid-super": "シェルのキーバインドではSuper/Windowsキーを使用できません。",
@@ -1071,7 +1071,7 @@
     },
     "enable-failed": {
       "body-error": "{plugin}：{error}",
-      "body-incompatible": "{plugin}はプラグインAPI{version}を対象としています。このNoctaliaが対応しているAPIは{oldest}～{current}です。",
+      "body-incompatible": "{plugin}はプラグインAPI{version}を対象としています。このXoctaliaが対応しているAPIは{oldest}～{current}です。",
       "body-timeout": "{plugin}のインストールに時間がかかりすぎました。",
       "title": "プラグインが有効になっていません"
     }
@@ -1856,7 +1856,7 @@
         "deprecated": "非推奨",
         "empty": "有効なプラグインはありません。",
         "held-back": "旧バージョン",
-        "held-back-hint": "v{version}にはプラグインAPI{required}が必要ですが、このNoctaliaが対応しているのは{current}までです。利用するにはNoctaliaを更新してください。",
+        "held-back-hint": "v{version}にはプラグインAPI{required}が必要ですが、このXoctaliaが対応しているのは{current}までです。利用するにはXoctaliaを更新してください。",
         "incompatible-plugin-api": "互換性のないプラグインAPI",
         "remove": "プラグインを削除",
         "requires": "必要な依存関係：{dependencies}",
@@ -1900,15 +1900,15 @@
         "update": "配布元を更新"
       },
       "store": {
-        "add": "Noctaliaに追加",
+        "add": "Xoctaliaに追加",
         "back-to-catalog": "プラグインカタログに戻る",
         "categories": "カテゴリ",
         "category-all": "すべて",
         "empty": "プラグインが見つかりません",
         "held-back": "旧バージョン",
-        "held-back-hint": "プラグインAPI{resolved}向けのv{version}をインストールします。最新版v{latest}にはプラグインAPI{latestRequired}が必要ですが、このNoctaliaは{current}まで対応しています。",
+        "held-back-hint": "プラグインAPI{resolved}向けのv{version}をインストールします。最新版v{latest}にはプラグインAPI{latestRequired}が必要ですが、このXoctaliaは{current}まで対応しています。",
         "incompatible": "互換性なし",
-        "incompatible-hint": "プラグインAPI{required}が必要ですが、このNoctaliaが対応しているのは{oldest}～{current}です。",
+        "incompatible-hint": "プラグインAPI{required}が必要ですが、このXoctaliaが対応しているのは{oldest}～{current}です。",
         "installed": "インストール済み",
         "loading": "カタログを読み込み中…",
         "no-readme": "説明がありません。",
@@ -2034,7 +2034,7 @@
           "label": "完全な黒"
         },
         "shell-theme-mode": {
-          "description": "Noctalia独自のライトまたはダークモードに固定します。「追従」ではテーマモードと同期します",
+          "description": "Xoctalia独自のライトまたはダークモードに固定します。「追従」ではテーマモードと同期します",
           "label": "シェルのテーマモード"
         },
         "show-close-buttons": {
@@ -2520,7 +2520,7 @@
             "label": "シャットダウン時"
           },
           "started": {
-            "description": "Noctalia起動後に実行するコマンド",
+            "description": "Xoctalia起動後に実行するコマンド",
             "label": "起動時"
           },
           "theme-mode-changed": {
@@ -2975,7 +2975,7 @@
           "label": "セッションボタンを表示"
         },
         "launcher-show-settings-button": {
-          "description": "Noctaliaの設定画面を開くショートカットを表示",
+          "description": "Xoctaliaの設定画面を開くショートカットを表示",
           "label": "設定ボタンを表示"
         },
         "launcher-sort-by-usage": {
@@ -3497,9 +3497,9 @@
           "label": "キーボード配列のラベル"
         },
         "launch-apps-as-systemd-services": {
-          "description": "アプリを個別のsystemdサービスとして起動し、Noctaliaのcgroupを共有しないようにします",
+          "description": "アプリを個別のsystemdサービスとして起動し、Xoctaliaのcgroupを共有しないようにします",
           "label": "アプリをsystemdサービスとして起動",
-          "requires-systemd-session": "Noctaliaをsystemdユーザーサービスとして実行する必要があります（uwsmまたはsystemdユーザーユニット）"
+          "requires-systemd-session": "Xoctaliaをsystemdユーザーサービスとして実行する必要があります（uwsmまたはsystemdユーザーユニット）"
         },
         "launch-apps-custom-command": {
           "description": "ランチャー、ドック、タスクバーから起動するアプリをこのコマンド経由で起動し、$CMDを元のコマンドに置き換えます",
@@ -4272,7 +4272,7 @@
             "label": "最新の通知のアクションを実行"
           },
           "notification-show": {
-            "description": "Noctaliaの内部通知を表示",
+            "description": "Xoctaliaの内部通知を表示",
             "label": "通知を表示"
           },
           "osd-disable": {
@@ -5293,8 +5293,8 @@
       "export-config": "設定をエクスポート…",
       "export-config-saved": "設定をエクスポートしました。",
       "filter-overridden": "上書き済み",
-      "legacy-config-warning": "旧形式の設定：{issue}。設定ファイルの該当項目を修正してください。Noctaliaは現在、一時的に新しい設定を適用しています。必要な変更をすべて確認するには、noctalia config validateを実行してください",
-      "native-title": "Noctaliaの設定",
+      "legacy-config-warning": "旧形式の設定：{issue}。設定ファイルの該当項目を修正してください。Xoctaliaは現在、一時的に新しい設定を適用しています。必要な変更をすべて確認するには、xoctalia config validateを実行してください",
+      "native-title": "Xoctaliaの設定",
       "no-results": "設定が見つかりません",
       "no-results-hint": "別の設定名または設定キーで検索してください。",
       "offline-mode-notice": {
@@ -5330,7 +5330,7 @@
     "no-wallpaper-selected": "壁紙が選択されていません",
     "select-wallpaper": "壁紙を選択",
     "subtitle": "いくつかの簡単な設定を選んで始めましょう。",
-    "title": "Noctaliaへようこそ",
+    "title": "Xoctaliaへようこそ",
     "wallpaper": "壁紙",
     "wallpaper-scheme": "壁紙配色"
   },

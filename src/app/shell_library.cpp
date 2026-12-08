@@ -66,7 +66,9 @@ namespace {
 } // namespace
 
 void configureSharedLibrary() {
-  setApplicationIdentity(shellApplicationIdentity());
+  if (!hasApplicationIdentity()) { // Tests setzen vorher ihre eigene Identität (tests/test_identity.cpp)
+    setApplicationIdentity(shellApplicationIdentity());
+  }
   setUiStrings({
       .keyName = keyNameLabel,
       .selectPlaceholder = [] { return i18n::tr("ui.controls.select.placeholder"); },

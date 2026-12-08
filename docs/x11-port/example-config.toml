@@ -1,6 +1,6 @@
-# Example ~/.config/noctalia/config.toml for an X11 session (vxwm, dwm, i3, bspwm, ...).
+# Example ~/.config/xoctalia/config.toml for an X11 session (vxwm, dwm, i3, bspwm, ...).
 # Everything here also works on Wayland; only the comments are X11-specific.
-# All keys: docs/user/configuration and the in-app Settings (which write ~/.local/state/noctalia/settings.toml).
+# All keys: docs/user/configuration and the in-app Settings (which write ~/.local/state/xoctalia/settings.toml).
 
 [theme]
 mode = "dark"

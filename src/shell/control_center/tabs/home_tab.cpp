@@ -121,7 +121,7 @@ namespace {
 
   std::string userHostLine() { return std::format("{}@{}", sessionUserName(), hostName()); }
 
-  std::string noctaliaVersionLine() { return std::format("Noctalia {}", noctalia::build_info::displayVersion()); }
+  std::string noctaliaVersionLine() { return std::format("Xoctalia {}", noctalia::build_info::displayVersion()); }
 
   // The compositor's own version line already names it; fall back to the detected name.
   std::string compositorLine(const std::optional<std::string>& versionLine) {
@@ -295,7 +295,7 @@ std::unique_ptr<Flex> HomeTab::create() {
         return;
       }
       notify::error(
-          "Noctalia", i18n::tr("control-center.home.avatar-error-title"),
+          "Xoctalia", i18n::tr("control-center.home.avatar-error-title"),
           i18n::tr(shell::avatarApplyErrorTranslationKey(applyResult.error))
       );
     });

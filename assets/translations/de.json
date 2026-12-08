@@ -763,19 +763,19 @@
       "calendar-google-connect-start-failed": "Die Google-Autorisierung konnte nicht gestartet werden. Überprüfe deine Netzwerkverbindung und versuche es erneut.",
       "calendar-google-connect-start-http": "Die Google-Autorisierung konnte nicht gestartet werden. Der OAuth-Broker gab HTTP {status} zurück.",
       "calendar-google-connect-timeout": "Bei der Google-Autorisierung ist eine Zeitüberschreitung aufgetreten. Starte die Verbindung erneut, wenn du bereit bist, dich anzumelden.",
-      "config-migration-body": "Aktualisiere {path} in der Quelldatei. Noctalia wendet diesen Ersatz nur vorübergehend an. Führe noctalia config validate aus, um alle erforderlichen Änderungen aufzulisten.",
+      "config-migration-body": "Aktualisiere {path} in der Quelldatei. Xoctalia wendet diesen Ersatz nur vorübergehend an. Führe xoctalia config validate aus, um alle erforderlichen Änderungen aufzulisten.",
       "config-migration-title": "Konfigurationsupdate erforderlich",
       "dbus-disabled": "DBus-Benachrichtigungen deaktiviert",
       "desktop-widgets-editor": "Widget-Editor",
       "desktop-widgets-editor-enabled": "Der Desktop-Widget-Editor ist aktiv. Wechsle zu einem leeren Arbeitsbereich, damit offene Fenster den Editor nicht verdecken.",
       "greeter-sync": "Noctalia Greeter",
       "greeter-sync-pending": "Das Erscheinungsbild wird mit dem Greeter synchronisiert. Falls eine Administratorabfrage erscheint, bestätige sie; passwortlose Autorisierung folgt der Systemrichtlinie.",
-      "greeter-sync-pending-console": "Das Erscheinungsbild wird mit dem Greeter synchronisiert. Falls eine Autorisierung erforderlich ist, bestätige die Polkit-Anfrage in Noctalia, auf einem TTY oder in einer Konsole.",
+      "greeter-sync-pending-console": "Das Erscheinungsbild wird mit dem Greeter synchronisiert. Falls eine Autorisierung erforderlich ist, bestätige die Polkit-Anfrage in Xoctalia, auf einem TTY oder in einer Konsole.",
       "greeter-sync-pending-manual": "Dateien sind für die authentifizierte Legacy-Synchronisierung vorbereitet. Führe den positionalen Apply-Helfer in einem Terminal aus und übergib dabei NOCTALIA_GREETER_STATE_DIR, falls du einen benutzerdefinierten Pfad verwendest oder lege shell.greeter_sync.privilege_command fest und synchronisiere erneut.",
       "greeter-sync-success": "Erscheinungsbild synchronisiert. Änderungen werden beim nächsten Anmeldebildschirm angewendet.",
       "greeter-sync-timeout": "Die Greeter-Synchronisierung wartet weiterhin auf Autorisierung. Prüfe ein TTY oder eine Konsole auf eine Polkit-Anfrage, aktiviere den Polkit-Agenten in den Sicherheitseinstellungen oder führe pkexec manuell aus.",
       "greeter-sync-timeout-manual": "Die authentifizierte Legacy-Synchronisierung benötigt weiterhin Administratorfreigabe. Führe den positionalen Apply-Helfer in einem Terminal aus und behalte NOCTALIA_GREETER_STATE_DIR bei, falls du einen benutzerdefinierten Pfad verwendest.",
-      "keybind-app": "Noctalia",
+      "keybind-app": "Xoctalia",
       "keybind-invalid-modifier": "Dieses Tastenkürzel akzeptiert eine einzelne Taste ohne Zusatztasten.",
       "keybind-invalid-printable": "Druckbare Tasten (Buchstaben, Zahlen, Symbole) benötigen einen Modifikator wie Ctrl oder Alt.",
       "keybind-invalid-super": "Die Super-/Windows-Taste kann nicht für Shell-Tastenkombinationen verwendet werden.",
@@ -847,7 +847,7 @@
     },
     "enable-failed": {
       "body-error": "{plugin}: {error}",
-      "body-incompatible": "{plugin} erfordert Plugin-API {version}; diese Noctalia-Version unterstützt API {oldest}–{current}.",
+      "body-incompatible": "{plugin} erfordert Plugin-API {version}; diese Xoctalia-Version unterstützt API {oldest}–{current}.",
       "body-timeout": "{plugin} hat zu lange zum Installieren benötigt.",
       "title": "Plugin nicht aktiviert"
     }
@@ -1498,7 +1498,7 @@
         "deprecated": "veraltet",
         "empty": "Keine aktivierten Plugins.",
         "held-back": "ältere Version",
-        "held-back-hint": "v{version} benötigt Plugin-API {required}; diese Noctalia-Version unterstützt bis zu {current}. Aktualisiere Noctalia, um es zu erhalten.",
+        "held-back-hint": "v{version} benötigt Plugin-API {required}; diese Xoctalia-Version unterstützt bis zu {current}. Aktualisiere Xoctalia, um es zu erhalten.",
         "incompatible-plugin-api": "inkompatible Plugin-API",
         "remove": "Plugin entfernen",
         "requires": "Erfordert: {dependencies}",
@@ -1540,15 +1540,15 @@
         "update": "Quelle aktualisieren"
       },
       "store": {
-        "add": "Zu Noctalia hinzufügen",
+        "add": "Zu Xoctalia hinzufügen",
         "back-to-catalog": "Zurück zum Plugin-Katalog",
         "categories": "Kategorien",
         "category-all": "Alle",
         "empty": "Keine Plugins gefunden",
         "held-back": "Ältere Version",
-        "held-back-hint": "Installiert v{version} für Plugin-API {resolved}. Das neueste v{latest} benötigt Plugin-API {latestRequired}; diese Noctalia-Version unterstützt bis zu {current}.",
+        "held-back-hint": "Installiert v{version} für Plugin-API {resolved}. Das neueste v{latest} benötigt Plugin-API {latestRequired}; diese Xoctalia-Version unterstützt bis zu {current}.",
         "incompatible": "Inkompatibel",
-        "incompatible-hint": "Benötigt Plugin-API {required}; diese Noctalia-Version unterstützt {oldest}–{current}.",
+        "incompatible-hint": "Benötigt Plugin-API {required}; diese Xoctalia-Version unterstützt {oldest}–{current}.",
         "loading": "Katalog wird geladen…",
         "no-readme": "Keine Beschreibung vorhanden.",
         "open-page": "Plugin-Seite auf noctalia.dev öffnen",
@@ -2085,7 +2085,7 @@
             "label": "Beim Herunterfahren"
           },
           "started": {
-            "description": "Befehl, der nach dem Start von Noctalia ausgeführt wird",
+            "description": "Befehl, der nach dem Start von Xoctalia ausgeführt wird",
             "label": "Nach dem Start"
           },
           "theme-mode-changed": {
@@ -2842,9 +2842,9 @@
           "label": "Tastaturlayout-Beschriftungen"
         },
         "launch-apps-as-systemd-services": {
-          "description": "Startet Anwendungen in separaten systemd-Diensten, damit sie sich keine cgroup mit Noctalia teilen",
+          "description": "Startet Anwendungen in separaten systemd-Diensten, damit sie sich keine cgroup mit Xoctalia teilen",
           "label": "Apps als systemd-Dienste starten",
-          "requires-systemd-session": "Erfordert, dass Noctalia als systemd-Benutzerdienst ausgeführt wird (uwsm oder eine systemd-Benutzereinheit)"
+          "requires-systemd-session": "Erfordert, dass Xoctalia als systemd-Benutzerdienst ausgeführt wird (uwsm oder eine systemd-Benutzereinheit)"
         },
         "launch-apps-custom-command": {
           "description": "Wird für Apps verwendet, die vom Launcher, Dock und der Taskleiste gestartet werden; ersetzt $CMD durch den ursprünglichen Befehl",
@@ -3928,8 +3928,8 @@
       "export-config": "Konfiguration exportieren…",
       "export-config-saved": "Konfigurationsexport gespeichert.",
       "filter-overridden": "Überschreiben",
-      "legacy-config-warning": "Veraltete Einstellung: {issue}. Bearbeite diesen Quelleintrag; Noctalia wendet den Ersatz nur vorübergehend an. Führe noctalia config validate aus, um alle erforderlichen Änderungen aufzulisten.",
-      "native-title": "Noctalia-Einstellungen",
+      "legacy-config-warning": "Veraltete Einstellung: {issue}. Bearbeite diesen Quelleintrag; Xoctalia wendet den Ersatz nur vorübergehend an. Führe xoctalia config validate aus, um alle erforderlichen Änderungen aufzulisten.",
+      "native-title": "Xoctalia-Einstellungen",
       "no-results": "Keine Einstellungen gefunden",
       "no-results-hint": "Versuche einen anderen Einstellungsnamen oder Konfigurationsschlüssel.",
       "offline-mode-notice": {
@@ -3964,7 +3964,7 @@
     "no-wallpaper-selected": "Kein Hintergrundbild ausgewählt",
     "select-wallpaper": "Hintergrundbild auswählen",
     "subtitle": "Ein paar schnelle Auswahlmöglichkeiten für den Einstieg.",
-    "title": "Willkommen bei Noctalia",
+    "title": "Willkommen bei Xoctalia",
     "wallpaper": "Hintergrundbild",
     "wallpaper-scheme": "Hintergrundbild-Farbschema"
   },

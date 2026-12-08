@@ -1,6 +1,6 @@
 [Unit]
-Description=Noctalia Wayland shell
-Documentation=https://github.com/noctalia-dev/noctalia
+Description=Xoctalia shell (Noctalia with an X11 backend)
+Documentation=https://github.com/yanexxbat/xoctalia
 PartOf=graphical-session.target
 Before=graphical-session.target
 

@@ -1,35 +1,22 @@
-<p align="center">
-  <img src="https://assets.noctalia.dev/noctalia-logo.svg?v=2" alt="Noctalia Logo" style="width: 192px" />
-</p>
+# Xoctalia
 
-<p align="center">
-  <a href="https://docs.noctalia.dev/noctalia/getting-started/installation/">
-    <img
-      src="https://img.shields.io/badge/Install_Noctalia-FFF59B?style=for-the-badge&labelColor=FFF59B"
-      alt="Install Noctalia"
-      style="height: 50px"
-    />
-  </a>
-</p>
+Xoctalia is [Noctalia](https://github.com/noctalia-dev/noctalia-shell) with an **X11 backend**: the same bar, dock,
+launcher, control center, notifications, wallpaper, lock screen and plugins, running under Xorg window managers
+(developed on vxwm, a dwm fork, with picom for blur and translucency). The Wayland path is unchanged.
 
-<p><br/></p>
+- **Install and status:** [docs/x11-port/INSTALL.md](docs/x11-port/INSTALL.md), Gentoo ebuild in
+  [packaging/gentoo](packaging/gentoo). Development notes: [docs/x11-port](docs/x11-port).
+- **Names:** the executable is `xoctalia` (a `noctalia` link is installed for plugins and scripts), config lives in
+  `~/.config/xoctalia`, state in `~/.local/state/xoctalia`. The plugin API (`noctalia.*`), D-Bus names and `NOCTALIA_*`
+  environment variables are unchanged, so Noctalia plugins work as they are.
+- **Credit and license:** a fork of noctalia-dev/noctalia-shell; the shell is the work of the Noctalia authors. MIT,
+  like the original (see [LICENSE](LICENSE)).
+- Xoctalia is not affiliated with or endorsed by the Noctalia project. Report problems with the X11 parts here, not
+  upstream.
 
-<p align="center">
-  <a href="https://github.com/noctalia-dev/noctalia/commits">
-    <img src="https://img.shields.io/github/last-commit/noctalia-dev/noctalia?style=for-the-badge&labelColor=FFF59B&color=FFF59B&logo=git&logoColor=070722&label=commit" alt="Last commit" />
-  </a>
-  <a href="https://github.com/noctalia-dev/noctalia/stargazers">
-    <img src="https://img.shields.io/github/stars/noctalia-dev/noctalia?style=for-the-badge&labelColor=FFF59B&color=FFF59B&logo=github&logoColor=070722" alt="GitHub stars" />
-  </a>
-  <a href="https://docs.noctalia.dev">
-    <img src="https://img.shields.io/badge/docs-FFF59B?style=for-the-badge&logo=gitbook&logoColor=070722&labelColor=FFF59B" alt="Documentation" />
-  </a>
-  <a href="https://discord.noctalia.dev">
-    <img src="https://img.shields.io/badge/discord-FFF59B?style=for-the-badge&labelColor=FFF59B&logo=discord&logoColor=070722" alt="Discord" />
-  </a>
-</p>
+The rest of this README describes upstream Noctalia.
 
-# Noctalia
+## About Noctalia (upstream)
 
 Noctalia is a native Wayland desktop shell for people who want a polished, configurable Linux desktop without stitching together a separate bar, launcher, notification daemon, lock screen, wallpaper tool, and settings UI.
 

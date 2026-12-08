@@ -1118,7 +1118,7 @@ noctalia_core_dep = declare_dependency(
   sources: _protocol_headers,
 )
 
-noctalia_exe = executable('noctalia',
+noctalia_exe = executable('xoctalia',
   sources: files('src/main.cpp') + _protocol_headers,
   dependencies: _noctalia_dependencies + [noctalia_ui_codecs_dep],
   include_directories: _noctalia_inc,
@@ -1130,22 +1130,24 @@ noctalia_exe = executable('noctalia',
   ],
   install: true,
 )
+# Plugins und Skripte rufen `noctalia msg …` auf: der alte Name bleibt als Link
+install_symlink('noctalia', pointing_to: 'xoctalia', install_dir: get_option('bindir'))
 
 noctalia_session_config = configuration_data()
 noctalia_session_config.set(
   'NOCTALIA_EXECUTABLE',
-  get_option('prefix') / get_option('bindir') / 'noctalia',
+  get_option('prefix') / get_option('bindir') / 'xoctalia',
 )
 configure_file(
   input: 'assets/noctalia.service.in',
-  output: 'noctalia.service',
+  output: 'xoctalia.service',
   configuration: noctalia_session_config,
-  install_dir: get_option('datadir') / 'noctalia' / 'assets',
+  install_dir: get_option('datadir') / 'xoctalia' / 'assets',
 )
 
 # The library's own assets (glyph font) install beside the shell's.
 install_subdir('lib/assets',
-  install_dir: get_option('datadir') / 'noctalia',
+  install_dir: get_option('datadir') / 'xoctalia',
 )
 
 # PAM runs in its own small executable so distributions can grant it the
@@ -1191,7 +1193,7 @@ if noctalia_ui_x11_found
 endif
 
 install_subdir('assets',
-  install_dir: get_option('datadir') / 'noctalia',
+  install_dir: get_option('datadir') / 'xoctalia',
   exclude_files: ['dev.noctalia.Noctalia.desktop', 'dev.noctalia.Noctalia.Annotator.desktop', 'noctalia.service.in'],
 )
 

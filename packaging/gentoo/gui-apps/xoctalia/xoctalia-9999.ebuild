@@ -5,13 +5,13 @@ EAPI=8
 
 inherit git-r3 meson xdg
 
-DESCRIPTION="Noctalia desktop shell (bar, dock, launcher, panels, lock screen), Wayland and X11"
-HOMEPAGE="https://github.com/noctalia-dev/noctalia-shell"
-# The X11 port lives on the x11-port branch. For a local checkout, set in /etc/portage/env (see INSTALL.md):
-#   EGIT_OVERRIDE_REPO_NOCTALIA_DEV_NOCTALIA_SHELL="file:///path/to/noctalia-shell"
-#   EGIT_OVERRIDE_BRANCH_NOCTALIA_DEV_NOCTALIA_SHELL="x11-port"
-EGIT_REPO_URI="https://github.com/noctalia-dev/noctalia-shell.git"
-EGIT_BRANCH="x11-port"
+DESCRIPTION="Xoctalia: the Noctalia desktop shell with an X11 backend (also runs on Wayland)"
+HOMEPAGE="https://github.com/yanexxbat/xoctalia"
+# For a local checkout, set in /etc/portage/env (see INSTALL.md):
+#   EGIT_OVERRIDE_REPO_YANEXXBAT_XOCTALIA="file:///path/to/checkout"
+#   EGIT_OVERRIDE_BRANCH_YANEXXBAT_XOCTALIA="x11-port"
+EGIT_REPO_URI="https://github.com/yanexxbat/xoctalia.git"
+EGIT_BRANCH="main"
 
 LICENSE="MIT"
 SLOT="0"
@@ -80,7 +80,7 @@ src_configure() {
 pkg_postinst() {
 	xdg_pkg_postinst
 	if use X; then
-		elog "On X11 (an EWMH window manager such as vxwm, dwm, i3 or bspwm), start 'noctalia' from the session"
+		elog "On X11 (an EWMH window manager such as vxwm, dwm, i3 or bspwm), start 'xoctalia' from the session"
 		elog "script after the window manager. A compositing manager (picom) is needed for translucency and blur."
 		elog "The lock screen is an X11 locker: also set DontVTSwitch and DontZap in xorg.conf ServerFlags"
 		elog "if a locked session must not be escapable via Ctrl+Alt+Fn or Ctrl+Alt+Backspace."

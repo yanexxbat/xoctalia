@@ -24,6 +24,8 @@ const ApplicationIdentity& applicationIdentity() {
   return gIdentity;
 }
 
+bool hasApplicationIdentity() { return gIdentitySet; }
+
 std::string applicationEnvVar(std::string_view suffix) {
   std::string name = applicationIdentity().envPrefix;
   name += '_';

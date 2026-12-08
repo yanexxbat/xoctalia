@@ -1,3 +1,4 @@
+#include "core/application_identity.h"
 #include "calendar/calendar_service.h"
 
 #include "calendar/caldav_client.h"
@@ -1559,7 +1560,7 @@ std::filesystem::path CalendarService::cacheFilePath() {
   } else {
     base = "/tmp";
   }
-  return base / "noctalia" / "calendar" / "events.enc";
+  return base / applicationIdentity().name / "calendar" / "events.enc";
 }
 
 std::filesystem::path CalendarService::legacyCacheFilePath() {
