@@ -2,6 +2,7 @@
 
 #include "capture/screencopy_capture.h"
 #include "config/config_service.h"
+#include "core/timer_manager.h"
 #include "render/animation/animation_manager.h"
 #include "render/core/color.h"
 #include "render/core/shared_texture_cache.h"
@@ -161,6 +162,12 @@ private:
   void applyBlurredDesktopTexture();
   void releaseCaptureTextures();
   void layoutScene(std::uint32_t width, std::uint32_t height);
+  // Classic layout: centered avatar/name/password, round session buttons at the bottom, clock top-right.
+  void layoutClassic(Renderer& renderer, float sw, float sh, const lockscreen_login_box::LoginBoxStyle& style);
+  void setClassicVisible(bool visible);
+  void rebuildClassicSessionButtons();
+  void updateClassicClock();
+  void scheduleClassicClockTick();
   void updateCopy();
   void syncRegularExtras(Renderer& renderer);
   void rebuildSessionButtons();
@@ -219,6 +226,22 @@ private:
   Button* m_layoutChip = nullptr;
   Flex* m_sessionRow = nullptr;
   std::vector<Button*> m_sessionButtons;
+  // Classic layout nodes.
+  Flex* m_classicHeader = nullptr;
+  Image* m_classicAvatar = nullptr;
+  Glyph* m_classicAvatarFallback = nullptr;
+  Label* m_classicName = nullptr;
+  Flex* m_classicClockRow = nullptr;
+  Label* m_classicDate = nullptr;
+  Label* m_classicHours = nullptr;
+  Label* m_classicColon = nullptr;
+  Label* m_classicMinutes = nullptr;
+  Flex* m_classicSessionRow = nullptr;
+  std::vector<Button*> m_classicSessionButtons;
+  std::vector<std::string> m_lastClassicSessionKeys;
+  std::string m_classicAvatarPath;
+  bool m_classicActive = false;
+  Timer m_classicClockTimer;
   SharedTextureCache* m_textureCache = nullptr;
   SharedTextureCache::Lease m_wallpaperLease;
   SharedTextureCache::Lease m_pendingWallpaperLease;

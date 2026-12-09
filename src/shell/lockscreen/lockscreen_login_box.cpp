@@ -98,6 +98,9 @@ namespace lockscreen_login_box {
     if (layout == kLayoutCompact) {
       return LayoutMode::Compact;
     }
+    if (layout == kLayoutClassic) {
+      return LayoutMode::Classic;
+    }
     return LayoutMode::Regular;
   }
 
@@ -320,7 +323,7 @@ namespace lockscreen_login_box {
       settings.insert_or_assign(std::string(kLayoutKey), std::string(kLayoutRegular));
     } else {
       const std::string layout = readString(settings, kLayoutKey, kLayoutRegular);
-      if (layout != kLayoutCompact && layout != kLayoutRegular) {
+      if (layout != kLayoutCompact && layout != kLayoutRegular && layout != kLayoutClassic) {
         settings.insert_or_assign(std::string(kLayoutKey), std::string(kLayoutRegular));
       }
     }

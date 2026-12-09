@@ -24,6 +24,9 @@ namespace lockscreen_login_box {
   constexpr std::string_view kLayoutKey = "layout";
   constexpr std::string_view kLayoutCompact = "compact";
   constexpr std::string_view kLayoutRegular = "regular";
+  // Centered login: avatar, name and a pill password field on the bare wallpaper, round session buttons
+  // with labels along the bottom and a clock in the top-right corner (minutes in the theme colour).
+  constexpr std::string_view kLayoutClassic = "classic";
   constexpr std::string_view kShowSessionButtonsKey = "show_session_buttons";
   constexpr std::string_view kShowMediaKey = "show_media";
   constexpr std::string_view kShowMediaControlsKey = "show_media_controls";
@@ -40,6 +43,7 @@ namespace lockscreen_login_box {
   enum class LayoutMode : std::uint8_t {
     Compact,
     Regular,
+    Classic,
   };
 
   struct LoginBoxStyle {

@@ -4551,6 +4551,7 @@
         "auto": "Auto",
         "before": "Before",
         "both": "Both",
+        "classic": "Classic",
         "compact": "Compact",
         "count": "Count",
         "cpu-freq": "CPU Freq",

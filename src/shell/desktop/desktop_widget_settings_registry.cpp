@@ -463,7 +463,9 @@ namespace desktop_settings {
     } else if (type == "login_box") {
       add(segmentedSpec(
           "layout", "regular",
-          {{"compact", "settings.widgets.options.compact"}, {"regular", "settings.widgets.options.regular"}}
+          {{"compact", "settings.widgets.options.compact"},
+           {"regular", "settings.widgets.options.regular"},
+           {"classic", "settings.widgets.options.classic"}}
       ));
       const WidgetSettingVisibility regularOnly{"layout", {"regular"}};
       auto showSessionButtons = boolSpec("show_session_buttons", true);

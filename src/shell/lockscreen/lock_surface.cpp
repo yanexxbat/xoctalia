@@ -34,6 +34,11 @@
 #include "wayland/wayland_seat.h"
 
 #include <algorithm>
+#include <cstdlib>
+#include <filesystem>
+#include <pwd.h>
+#include <unistd.h>
+#include <vector>
 #include <chrono>
 #include <cmath>
 #include <ctime>
@@ -54,6 +59,15 @@ namespace {
   };
 
   constexpr float kMediaArtSize = lockscreen_login_box::kRegularMediaArtSize;
+  constexpr float kClassicAvatarSize = 112.0F;
+  constexpr float kClassicNameSize = 21.0F;
+  constexpr float kClassicFieldWidth = 280.0F;
+  constexpr float kClassicFieldHeight = 40.0F;
+  constexpr float kClassicClockSize = 18.0F;
+  constexpr float kClassicSessionCircle = 48.0F;
+  constexpr float kClassicSessionGlyph = 24.0F;
+  constexpr float kClassicSessionLabelSize = 16.0F;
+  constexpr float kClassicSessionGap = 56.0F;
   constexpr float kWeatherGlyphSize = 28.0F;
   constexpr float kForecastGlyphSize = lockscreen_login_box::kRegularForecastGlyphSize;
   constexpr float kLayoutChipMaxWidth = 96.0F;
@@ -156,6 +170,70 @@ namespace {
     return formatStrftime("%Y-%m-%d", tm);
   }
 
+  // Full name from the passwd GECOS field (up to the first comma), else the login name.
+  std::string classicDisplayName(const std::string& user) {
+    std::string login = user;
+    std::vector<char> buffer(16384);
+    passwd pwd{};
+    passwd* result = nullptr;
+    const int rc = login.empty() ? getpwuid_r(getuid(), &pwd, buffer.data(), buffer.size(), &result)
+                                 : getpwnam_r(login.c_str(), &pwd, buffer.data(), buffer.size(), &result);
+    if (rc == 0 && result != nullptr) {
+      if (login.empty() && result->pw_name != nullptr) {
+        login = result->pw_name;
+      }
+      if (result->pw_gecos != nullptr) {
+        std::string gecos = result->pw_gecos;
+        gecos = gecos.substr(0, gecos.find(','));
+        if (!gecos.empty()) {
+          return gecos;
+        }
+      }
+    }
+    return login;
+  }
+
+  // shell.avatar_path, else ~/.face or ~/.face.icon (AccountsService is not consulted on the lock screen).
+  std::string classicAvatarPath(const ConfigService* config) {
+    if (config != nullptr && !config->config().shell.avatarPath.empty()) {
+      return config->config().shell.avatarPath;
+    }
+    const char* home = std::getenv("HOME");
+    if (home == nullptr || *home == '\0') {
+      return {};
+    }
+    for (const char* name : {"/.face", "/.face.icon"}) {
+      std::error_code ec;
+      const std::string candidate = std::string(home) + name;
+      if (std::filesystem::is_regular_file(candidate, ec)) {
+        return candidate;
+      }
+    }
+    return {};
+  }
+
+  // A bare ring like a classic login window: no fill until hovered or pressed.
+  Button::ButtonPalette classicRingPalette() {
+    const auto state = [](float bgAlpha, float fgAlpha) {
+      return Button::ButtonStateColors{
+          .bg = colorSpecFromRole(ColorRole::OnSurface, bgAlpha),
+          .border = colorSpecFromRole(ColorRole::OnSurface, fgAlpha),
+          .label = colorSpecFromRole(ColorRole::OnSurface, fgAlpha),
+      };
+    };
+    return Button::ButtonPalette{
+        .borderWidth = 1.5F,
+        .normal = state(0.0F, 0.95F),
+        .hover = state(0.14F, 1.0F),
+        .pressed = state(0.26F, 1.0F),
+        .disabled = state(0.0F, 0.4F),
+    };
+  }
+
+  bool isClassicSessionAction(std::string_view action) {
+    return action == "suspend" || action == "lock_and_suspend" || action == "reboot" || action == "shutdown";
+  }
+
 } // namespace
 
 LockSurface::LockSurface(WaylandConnection& connection, ConfigService* config) : Surface(connection), m_config(config) {
@@ -203,6 +281,53 @@ LockSurface::LockSurface(WaylandConnection& connection, ConfigService* config) :
               .configure = [](Flex& flex) { flex.setZIndex(2); },
           }
       )
+  );
+
+  // Classic layout header (avatar + name), the first row of the login panel; hidden in the other layouts.
+  m_loginPanel->addChild(
+      ui::flex(
+          FlexDirection::Vertical,
+          {
+              .out = &m_classicHeader,
+              .align = FlexAlign::Center,
+              .justify = FlexJustify::Start,
+              .gap = Style::spaceMd,
+              .widthPolicy = FlexSizePolicy::Fill,
+              .heightPolicy = FlexSizePolicy::Content,
+              .visible = false,
+          }
+      )
+  );
+  m_classicHeader->addChild(
+      ui::image({
+          .out = &m_classicAvatar,
+          .fit = ImageFit::Cover,
+          .radius = kClassicAvatarSize * 0.5F,
+          .width = kClassicAvatarSize,
+          .height = kClassicAvatarSize,
+          .visible = false,
+          .configure = [this](Image& image) { image.setAsyncReadyCallback([this] { requestUpdate(); }); },
+      })
+  );
+  m_classicHeader->addChild(
+      ui::glyph({
+          .out = &m_classicAvatarFallback,
+          .glyph = "user-circle",
+          .glyphSize = kClassicAvatarSize,
+          .color = colorSpecFromRole(ColorRole::OnSurface),
+          .visible = false,
+      })
+  );
+  m_classicHeader->addChild(
+      ui::label({
+          .out = &m_classicName,
+          .fontSize = kClassicNameSize,
+          .fontWeight = FontWeight::Bold,
+          .color = colorSpecFromRole(ColorRole::OnSurface),
+          .maxLines = 1,
+          .textAlign = TextAlign::Center,
+          .configure = [](Label& label) { label.setShadow(rgba(0.0F, 0.0F, 0.0F, 0.35F), 0.0F, 1.0F); },
+      })
   );
 
   m_loginPanel->addChild(
@@ -645,6 +770,70 @@ LockSurface::LockSurface(WaylandConnection& connection, ConfigService* config) :
       )
   );
 
+  // Classic layout: clock in the top-right corner (minutes in the theme colour) and labelled round session
+  // buttons along the bottom edge. Both are positioned by layoutClassic().
+  m_root.addChild(
+      ui::flex(
+          FlexDirection::Horizontal,
+          {
+              .out = &m_classicClockRow,
+              .align = FlexAlign::Center,
+              .justify = FlexJustify::End,
+              .gap = Style::spaceMd,
+              .widthPolicy = FlexSizePolicy::Content,
+              .heightPolicy = FlexSizePolicy::Content,
+              .visible = false,
+              .participatesInLayout = false,
+              .configure = [](Flex& flex) { flex.setZIndex(3); },
+          }
+      )
+  );
+  {
+    const auto clockLabel = [](Label** out, ColorRole role, FontWeight weight) {
+      return ui::label({
+          .out = out,
+          .fontSize = kClassicClockSize,
+          .fontWeight = weight,
+          .color = colorSpecFromRole(role),
+          .maxLines = 1,
+          .configure = [](Label& label) { label.setShadow(rgba(0.0F, 0.0F, 0.0F, 0.35F), 0.0F, 1.0F); },
+      });
+    };
+    m_classicClockRow->addChild(clockLabel(&m_classicDate, ColorRole::OnSurface, FontWeight::Normal));
+    Flex* time = nullptr;
+    m_classicClockRow->addChild(ui::flex(
+        FlexDirection::Horizontal,
+        {
+            .out = &time,
+            .align = FlexAlign::Center,
+            .gap = 0.0F,
+            .widthPolicy = FlexSizePolicy::Content,
+            .heightPolicy = FlexSizePolicy::Content,
+        }
+    ));
+    time->addChild(clockLabel(&m_classicHours, ColorRole::OnSurface, FontWeight::Bold));
+    time->addChild(clockLabel(&m_classicColon, ColorRole::OnSurface, FontWeight::Bold));
+    time->addChild(clockLabel(&m_classicMinutes, ColorRole::Primary, FontWeight::Bold));
+    m_classicColon->setText(":");
+  }
+
+  m_root.addChild(
+      ui::flex(
+          FlexDirection::Horizontal,
+          {
+              .out = &m_classicSessionRow,
+              .align = FlexAlign::Start,
+              .justify = FlexJustify::Center,
+              .gap = kClassicSessionGap,
+              .widthPolicy = FlexSizePolicy::Content,
+              .heightPolicy = FlexSizePolicy::Content,
+              .visible = false,
+              .participatesInLayout = false,
+              .configure = [](Flex& flex) { flex.setZIndex(3); },
+          }
+      )
+  );
+
   {
     auto transitionCover = std::make_unique<LockscreenTransitionCover>();
     transitionCover->setVisible(false);
@@ -898,8 +1087,10 @@ void LockSurface::setLockedState(bool locked) {
       m_passwordRevealButton->setGlyph("eye");
     }
     focusPasswordField();
+    scheduleClassicClockTick();
   } else {
     m_inputDispatcher.setFocus(nullptr);
+    m_classicClockTimer.stop();
   }
   requestUpdate();
 }
@@ -1475,6 +1666,7 @@ void LockSurface::layoutScene(std::uint32_t width, std::uint32_t height) {
     if (m_authPanel != nullptr) {
       m_authPanel->setVisible(false);
     }
+    setClassicVisible(false);
     layoutTransitionCover();
     syncTransitionCover();
     return;
@@ -1564,6 +1756,14 @@ void LockSurface::layoutScene(std::uint32_t width, std::uint32_t height) {
       );
     }
   }
+
+  if (loginVisible && loginStyle.layout == lockscreen_login_box::LayoutMode::Classic) {
+    layoutClassic(renderer, sw, sh, loginStyle);
+    layoutTransitionCover();
+    syncTransitionCover();
+    return;
+  }
+  setClassicVisible(false);
 
   m_loginPanel->setFill(loginStyle.panelFill);
   m_loginPanel->setBorder(colorForRole(ColorRole::OutlineVariant, loginStyle.panelOpacity), Style::borderWidth);
@@ -1837,6 +2037,303 @@ void LockSurface::layoutScene(std::uint32_t width, std::uint32_t height) {
   }
   layoutTransitionCover();
   syncTransitionCover();
+}
+
+void LockSurface::setClassicVisible(bool visible) {
+  if (m_classicHeader != nullptr) {
+    m_classicHeader->setVisible(visible);
+  }
+  if (m_classicClockRow != nullptr) {
+    m_classicClockRow->setVisible(visible);
+  }
+  if (m_classicSessionRow != nullptr) {
+    m_classicSessionRow->setVisible(visible);
+  }
+  if (visible == m_classicActive) {
+    return;
+  }
+  m_classicActive = visible;
+  // Undo the classic overrides on the shared login panel and password row.
+  if (!visible) {
+    m_loginPanel->setAlign(FlexAlign::Stretch);
+    m_loginPanel->setGap(Style::spaceSm);
+    m_loginPanel->setPadding(Style::spaceLg, Style::spaceLg);
+    if (m_loginButton != nullptr) {
+      m_loginButton->setGlyph("check");
+    }
+    m_loginContentRow->setMinWidth(0.0F);
+    if (m_authLabel != nullptr) {
+      m_authLabel->setShadow(rgba(0.0F, 0.0F, 0.0F, 0.0F), 0.0F, 0.0F);
+    }
+  }
+}
+
+void LockSurface::updateClassicClock() {
+  if (m_classicHours == nullptr || m_classicMinutes == nullptr || m_classicDate == nullptr) {
+    return;
+  }
+  const std::time_t now = std::time(nullptr);
+  std::tm tm{};
+  localtime_r(&now, &tm);
+  m_classicDate->setText(formatStrftime("%a %-d. %b", tm));
+  m_classicHours->setText(formatStrftime("%H", tm));
+  m_classicMinutes->setText(formatStrftime("%M", tm));
+}
+
+void LockSurface::scheduleClassicClockTick() {
+  // Fire just after the next minute boundary, then re-arm.
+  const auto now = std::chrono::system_clock::now();
+  const auto nextMinute = std::chrono::ceil<std::chrono::minutes>(now + std::chrono::milliseconds(1));
+  const auto delay = std::chrono::duration_cast<std::chrono::milliseconds>(nextMinute - now) + std::chrono::milliseconds(50);
+  m_classicClockTimer.start(delay, [this] {
+    if (!m_locked) {
+      return;
+    }
+    if (m_classicActive) {
+      requestUpdate();
+    }
+    scheduleClassicClockTick();
+  });
+}
+
+void LockSurface::rebuildClassicSessionButtons() {
+  if (m_classicSessionRow == nullptr) {
+    return;
+  }
+  auto actions = resolveSessionActions();
+  // Sleep / Restart / Shut Down like a classic login window; anything else only if none of those are configured.
+  std::vector<SessionPanelActionConfig> picked;
+  std::ranges::copy_if(actions, std::back_inserter(picked), [](const SessionPanelActionConfig& action) {
+    return isClassicSessionAction(action.action);
+  });
+  if (!picked.empty()) {
+    actions = std::move(picked);
+  }
+
+  std::vector<std::string> keys;
+  keys.reserve(actions.size());
+  for (const auto& action : actions) {
+    keys.push_back(action.action + "|" + action.label.value_or("") + "|" + action.glyph.value_or(""));
+  }
+  if (keys == m_lastClassicSessionKeys && !m_classicSessionButtons.empty()) {
+    return;
+  }
+  m_lastClassicSessionKeys = std::move(keys);
+
+  while (!m_classicSessionRow->children().empty()) {
+    m_classicSessionRow->removeChild(m_classicSessionRow->children().front().get());
+  }
+  m_classicSessionButtons.clear();
+  if (m_sessionActions == nullptr) {
+    return;
+  }
+
+  for (const auto& cfg : actions) {
+    const std::string_view labelKey =
+        cfg.action == "lock_and_suspend" ? session_action::labelKey("suspend") : session_action::labelKey(cfg.action);
+    const std::string labelText = cfg.label.has_value() && !cfg.label->empty() ? *cfg.label : i18n::tr(labelKey);
+    const bool isSleep = cfg.action == "suspend" || cfg.action == "lock_and_suspend";
+    const std::string glyph = cfg.glyph.has_value() && !cfg.glyph->empty()
+        ? *cfg.glyph
+        : (isSleep ? std::string("moon") : std::string(session_action::defaultGlyph(cfg.action)));
+
+    auto item = ui::flex(
+        FlexDirection::Vertical,
+        {
+            .align = FlexAlign::Center,
+            .justify = FlexJustify::Start,
+            .gap = Style::spaceSm,
+            .widthPolicy = FlexSizePolicy::Content,
+            .heightPolicy = FlexSizePolicy::Content,
+        }
+    );
+    auto button = ui::button({
+        .glyph = glyph,
+        .glyphSize = kClassicSessionGlyph,
+        .contentAlign = ButtonContentAlign::Center,
+        .variant = ButtonVariant::Ghost,
+        .customPalette = classicRingPalette(),
+        .minWidth = kClassicSessionCircle,
+        .minHeight = kClassicSessionCircle,
+        .maxWidth = kClassicSessionCircle,
+        .maxHeight = kClassicSessionCircle,
+        .padding = 0.0F,
+        .radius = kClassicSessionCircle * 0.5F,
+        .width = kClassicSessionCircle,
+        .height = kClassicSessionCircle,
+        .onClick =
+            [this, cfg] {
+              if (m_sessionActions != nullptr) {
+                m_sessionActions->invoke(cfg);
+              }
+            },
+        .configure = [](Button& control) { control.setZIndex(3); },
+    });
+    m_classicSessionButtons.push_back(button.get());
+    item->addChild(std::move(button));
+    item->addChild(ui::label({
+        .text = labelText,
+        .fontSize = kClassicSessionLabelSize,
+        .color = colorSpecFromRole(ColorRole::OnSurface),
+        .maxLines = 1,
+        .textAlign = TextAlign::Center,
+        .configure = [](Label& label) { label.setShadow(rgba(0.0F, 0.0F, 0.0F, 0.35F), 0.0F, 1.0F); },
+    }));
+    m_classicSessionRow->addChild(std::move(item));
+  }
+}
+
+void LockSurface::layoutClassic(
+    Renderer& renderer, float sw, float sh, const lockscreen_login_box::LoginBoxStyle& style
+) {
+  setClassicVisible(true);
+  if (m_infoRow != nullptr) {
+    m_infoRow->setVisible(false);
+  }
+  if (m_sessionRow != nullptr) {
+    m_sessionRow->setVisible(false);
+  }
+
+  // Avatar + name.
+  const std::string avatarPath = classicAvatarPath(m_config);
+  if (avatarPath != m_classicAvatarPath) {
+    m_classicAvatarPath = avatarPath;
+    if (!avatarPath.empty()) {
+      m_classicAvatar->setSourceFile(
+          renderer, avatarPath,
+          {.targetSize = static_cast<int>(kClassicAvatarSize * 2.0F), .mipmap = true, .centerSquareCrop = true}
+      );
+    } else {
+      m_classicAvatar->clear(renderer);
+    }
+  }
+  const ImageLoadState avatarState = m_classicAvatar->loadState();
+  const bool hasAvatar = avatarState == ImageLoadState::Loading || avatarState == ImageLoadState::Ready;
+  m_classicAvatar->setVisible(hasAvatar);
+  m_classicAvatarFallback->setVisible(!hasAvatar);
+  if (m_classicName->text().empty()) {
+    m_classicName->setText(classicDisplayName(m_user));
+  }
+
+  // Password row: a translucent pill with round buttons beside it.
+  const float fieldH = kClassicFieldHeight;
+  const float pill = fieldH * 0.5F;
+  const bool showLoginButton = style.showLoginButton && m_loginButton->visible();
+  const bool showReveal = m_passwordRevealButton != nullptr && m_passwordRevealButton->visible();
+  const bool showChip = style.showKeyboardLayout && m_layoutChip != nullptr && m_layoutChip->visible();
+  float rowW = kClassicFieldWidth;
+  if (showLoginButton) {
+    rowW += fieldH + Style::spaceSm;
+  }
+  if (showReveal) {
+    rowW += fieldH + Style::spaceSm;
+  }
+  if (showChip) {
+    rowW += kLayoutChipMaxWidth + Style::spaceSm;
+  }
+
+  m_loginContentRow->setMinHeight(fieldH);
+  m_loginContentRow->setMaxHeight(fieldH);
+  m_loginContentRow->setMinWidth(rowW);
+  m_loginContentRow->setMaxWidth(rowW);
+  m_loginContentRow->setFlexGrow(0.0F);
+
+  m_passwordField->setSurfaceOpacity(0.35F * style.inputOpacity);
+  m_passwordField->setFrameRadius(pill);
+  m_passwordField->setTextAlign(style.centerPasswordText ? TextAlign::Center : TextAlign::Start);
+  m_passwordField->setControlHeight(fieldH);
+  m_passwordField->setFontSize(Style::fontSizeBody);
+
+  if (showLoginButton) {
+    m_loginButton->setGlyph("arrow-right");
+    m_loginButton->setSize(fieldH, fieldH);
+    m_loginButton->setRadius(pill);
+    m_loginButton->setGlyphSize(18.0F);
+  }
+  if (showReveal) {
+    m_passwordRevealButton->setSize(fieldH, fieldH);
+    m_passwordRevealButton->setRadius(pill);
+    m_passwordRevealButton->setGlyphSize(16.0F);
+  }
+  if (showChip) {
+    m_layoutChip->setRadius(pill);
+    m_layoutChip->setMaxWidth(kLayoutChipMaxWidth);
+    m_layoutChip->setMinHeight(fieldH);
+    m_layoutChip->setMaxHeight(fieldH);
+  }
+
+  m_loginPanel->setFill(rgba(0.0F, 0.0F, 0.0F, 0.0F));
+  m_loginPanel->clearBorder();
+  m_loginPanel->setPadding(0.0F);
+  m_loginPanel->setAlign(FlexAlign::Center);
+  m_loginPanel->setJustify(FlexJustify::Start);
+  m_loginPanel->setGap(Style::spaceLg);
+  m_loginPanel->setClipChildren(false);
+  m_classicName->setMaxWidth(std::max(rowW, 360.0F));
+  m_classicName->setEllipsize(TextEllipsize::End);
+
+  const float panelW = std::max(rowW, 360.0F);
+  const float headerH = m_classicHeader->measure(renderer, LayoutConstraints::available(panelW, sh)).height;
+  const float panelH = headerH + Style::spaceLg + fieldH;
+  // The password field sits on the vertical centre; avatar and name stack above it.
+  const float panelX = std::round((sw - panelW) * 0.5F);
+  const float panelY = std::round(std::max(Style::spaceLg, sh * 0.5F - (panelH - fieldH * 0.5F)));
+  m_loginPanel->arrange(renderer, LayoutRect{panelX, panelY, panelW, panelH});
+
+  // Status line under the field, without a card.
+  if (m_authPanel != nullptr && m_authLabel != nullptr) {
+    bool statusError = false;
+    const std::string authText = resolveStatusText(style, statusError);
+    const bool showAuth = m_locked && !authText.empty();
+    m_authPanel->setVisible(showAuth);
+    m_authLabel->setVisible(showAuth);
+    if (showAuth) {
+      const float fontSize = Style::fontSizeBody;
+      const float authW = std::min(sw - 2.0F * Style::spaceLg, 520.0F);
+      const float authH = fontSize + 2.0F * Style::spaceSm;
+      m_authLabel->setText(authText);
+      m_authLabel->setColor(colorSpecFromRole(statusError ? ColorRole::Error : ColorRole::OnSurface));
+      m_authLabel->setFontSize(fontSize);
+      m_authLabel->setEllipsize(TextEllipsize::End);
+      m_authLabel->setMaxWidth(authW);
+      m_authLabel->setShadow(rgba(0.0F, 0.0F, 0.0F, 0.35F), 0.0F, 1.0F);
+      m_authPanel->setFill(rgba(0.0F, 0.0F, 0.0F, 0.0F));
+      m_authPanel->clearBorder();
+      m_authPanel->setPadding(Style::spaceSm, 0.0F);
+      m_authPanel->setMinWidth(authW);
+      m_authPanel->setMaxWidth(authW);
+      m_authPanel->setMinHeight(authH);
+      m_authPanel->setMaxHeight(authH);
+      m_authPanel->arrange(
+          renderer, LayoutRect{std::round((sw - authW) * 0.5F), panelY + panelH + Style::spaceMd, authW, authH}
+      );
+    }
+  }
+
+  // Clock, top-right.
+  updateClassicClock();
+  const float margin = Style::spaceLg;
+  const LayoutSize clockSize = m_classicClockRow->measure(renderer, LayoutConstraints::unconstrained());
+  m_classicClockRow->arrange(
+      renderer, LayoutRect{sw - margin - clockSize.width, margin, clockSize.width, clockSize.height}
+  );
+
+  // Session buttons along the bottom.
+  if (style.showSessionButtons) {
+    rebuildClassicSessionButtons();
+  }
+  const bool showSession = style.showSessionButtons && !m_classicSessionButtons.empty();
+  m_classicSessionRow->setVisible(showSession);
+  if (showSession) {
+    for (Button* button : m_classicSessionButtons) {
+      button->setEnabled(!m_authenticating);
+    }
+    const LayoutSize rowSize = m_classicSessionRow->measure(renderer, LayoutConstraints::unconstrained());
+    const float rowY = std::round(sh - rowSize.height - std::max(Style::spaceLg, sh * 0.09F));
+    m_classicSessionRow->arrange(
+        renderer, LayoutRect{std::round((sw - rowSize.width) * 0.5F), rowY, rowSize.width, rowSize.height}
+    );
+  }
 }
 
 void LockSurface::updateCopy() {
